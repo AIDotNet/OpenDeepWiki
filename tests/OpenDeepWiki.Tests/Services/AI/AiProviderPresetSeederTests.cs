@@ -43,8 +43,8 @@ public class AiProviderPresetSeederTests
                  p.DefaultBaseUrl == "https://api.cheaperinference.com/v1" &&
                  p.DefaultModels.Any(m => m.Id == "gpt-5.4-mini"));
         Assert.Contains(catalog.Presets,
-            p => p.BuiltinId == "uberllm" &&
-                 p.DefaultBaseUrl == "https://api.uberllm.dev/v1" &&
+            p => p.BuiltinId == "martllm" &&
+                 p.DefaultBaseUrl == "https://api.martllm.com/v1" &&
                  p.DefaultModels.Any(m => m.Id == "deepseek/deepseek-v4.1-flash"));
     }
 
