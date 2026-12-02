@@ -15,6 +15,7 @@ const iconUrlMap: Record<string, string> = {
   requesty: "https://www.requesty.ai/favicon.ico",
   cheaperinference: "https://www.cheaperinference.com/icon.svg",
   "api-route": "https://www.api-route.com/images/logo-ginkgo.png",
+  opper: "https://opper.ai/favicon.ico",
 };
 
 const providerIconSlugMap: Record<string, string> = {
