@@ -211,5 +211,34 @@
       "noMatch": "일치하는 조직이 없습니다"
     }
   },
-  "mcpIntegrationShort": "MCP 연동"
+  "mcpIntegrationShort": "MCP 연동",
+  "hero": {
+    "eyebrow": "AI 코드베이스 지식 허브",
+    "statsRepos": "공개 위키",
+    "statsReady": "완료됨",
+    "statsLanguages": "언어",
+    "statsOrgs": "조직",
+    "searchShortcut": "/ 키로 검색",
+    "clearSearch": "검색 지우기",
+    "jumpToWiki": "위키 열기",
+    "quickJumpHint": "저장소 경로가 감지되었습니다 — Enter 키로 바로 열기",
+    "refresh": "저장소 목록 새로고침"
+  },
+  "spotlight": {
+    "title": "추천 위키",
+    "subtitle": "문서 생성이 완료된 인기 공개 저장소",
+    "viewAllTrending": "인기 저장소 모두 보기"
+  },
+  "filters": {
+    "statusAll": "전체",
+    "statusReady": "완료됨",
+    "statusActive": "생성 중",
+    "sortLabel": "정렬 기준",
+    "sortDefault": "기본순",
+    "sortStars": "스타 많은순",
+    "sortNewest": "최신순",
+    "sortName": "이름 A–Z",
+    "resetFilters": "필터 초기화",
+    "openWiki": "위키 열기"
+  }
 }

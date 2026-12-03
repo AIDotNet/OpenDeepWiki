@@ -211,5 +211,34 @@
       "ar": "Árabe"
     }
   },
-  "mcpIntegrationShort": "MCP"
+  "mcpIntegrationShort": "MCP",
+  "hero": {
+    "eyebrow": "Central de Conhecimento de Código com IA",
+    "statsRepos": "Wikis públicos",
+    "statsReady": "Prontos",
+    "statsLanguages": "Linguagens",
+    "statsOrgs": "Organizações",
+    "searchShortcut": "Pressione / para buscar",
+    "clearSearch": "Limpar busca",
+    "jumpToWiki": "Abrir Wiki",
+    "quickJumpHint": "Repositório detectado — pressione Enter para abrir",
+    "refresh": "Atualizar lista de repositórios"
+  },
+  "spotlight": {
+    "title": "Wikis em destaque",
+    "subtitle": "Documentações prontas mais populares",
+    "viewAllTrending": "Ver todas as tendências"
+  },
+  "filters": {
+    "statusAll": "Todos",
+    "statusReady": "Prontos",
+    "statusActive": "Gerando",
+    "sortLabel": "Ordenar por",
+    "sortDefault": "Destaques",
+    "sortStars": "Mais estrelas",
+    "sortNewest": "Mais recentes",
+    "sortName": "Nome A–Z",
+    "resetFilters": "Limpar filtros",
+    "openWiki": "Abrir Wiki"
+  }
 }

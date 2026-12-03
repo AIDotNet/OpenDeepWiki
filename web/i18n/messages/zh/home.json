@@ -211,5 +211,34 @@
       "ar": "阿拉伯语"
     }
   },
-  "mcpIntegrationShort": "MCP 接入"
+  "mcpIntegrationShort": "MCP 接入",
+  "hero": {
+    "eyebrow": "AI 代码知识库",
+    "statsRepos": "公开仓库",
+    "statsReady": "已就绪",
+    "statsLanguages": "编程语言",
+    "statsOrgs": "组织",
+    "searchShortcut": "按 / 搜索",
+    "clearSearch": "清空搜索",
+    "jumpToWiki": "直达 Wiki",
+    "quickJumpHint": "已识别仓库路径，按回车直接打开",
+    "refresh": "刷新仓库列表"
+  },
+  "spotlight": {
+    "title": "精选知识库",
+    "subtitle": "已完成生成的热门公开项目",
+    "viewAllTrending": "查看全部热门"
+  },
+  "filters": {
+    "statusAll": "全部",
+    "statusReady": "已就绪",
+    "statusActive": "生成中",
+    "sortLabel": "排序方式",
+    "sortDefault": "默认排序",
+    "sortStars": "最多 Star",
+    "sortNewest": "最新添加",
+    "sortName": "名称 A–Z",
+    "resetFilters": "清除筛选条件",
+    "openWiki": "打开 Wiki"
+  }
 }

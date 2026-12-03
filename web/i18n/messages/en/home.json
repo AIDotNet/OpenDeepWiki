@@ -211,5 +211,34 @@
       "ar": "Arabic"
     }
   },
-  "mcpIntegrationShort": "MCP setup"
+  "mcpIntegrationShort": "MCP setup",
+  "hero": {
+    "eyebrow": "AI Codebase Knowledge Hub",
+    "statsRepos": "Public Wikis",
+    "statsReady": "Ready",
+    "statsLanguages": "Languages",
+    "statsOrgs": "Organizations",
+    "searchShortcut": "Press / to search",
+    "clearSearch": "Clear search",
+    "jumpToWiki": "Open Wiki",
+    "quickJumpHint": "Repository path detected — press Enter to open",
+    "refresh": "Refresh repository list"
+  },
+  "spotlight": {
+    "title": "Featured Wikis",
+    "subtitle": "Most-starred ready documentation spaces",
+    "viewAllTrending": "View all trending"
+  },
+  "filters": {
+    "statusAll": "All",
+    "statusReady": "Ready",
+    "statusActive": "Generating",
+    "sortLabel": "Sort by",
+    "sortDefault": "Featured",
+    "sortStars": "Most stars",
+    "sortNewest": "Recently added",
+    "sortName": "Name A–Z",
+    "resetFilters": "Reset filters",
+    "openWiki": "Open Wiki"
+  }
 }

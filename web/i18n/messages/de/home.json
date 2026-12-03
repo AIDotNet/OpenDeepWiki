@@ -211,5 +211,34 @@
       "ar": "Arabisch"
     }
   },
-  "mcpIntegrationShort": "MCP"
+  "mcpIntegrationShort": "MCP",
+  "hero": {
+    "eyebrow": "KI-Wissensplattform für Codebasen",
+    "statsRepos": "Öffentliche Wikis",
+    "statsReady": "Bereit",
+    "statsLanguages": "Sprachen",
+    "statsOrgs": "Organisationen",
+    "searchShortcut": "/ zum Suchen drücken",
+    "clearSearch": "Suche leeren",
+    "jumpToWiki": "Wiki öffnen",
+    "quickJumpHint": "Repository erkannt — Enter zum Öffnen drücken",
+    "refresh": "Repository-Liste aktualisieren"
+  },
+  "spotlight": {
+    "title": "Empfohlene Wikis",
+    "subtitle": "Beliebteste fertige Dokumentationsräume",
+    "viewAllTrending": "Alle Trends anzeigen"
+  },
+  "filters": {
+    "statusAll": "Alle",
+    "statusReady": "Bereit",
+    "statusActive": "In Arbeit",
+    "sortLabel": "Sortieren nach",
+    "sortDefault": "Empfohlen",
+    "sortStars": "Meiste Sterne",
+    "sortNewest": "Neueste",
+    "sortName": "Name A–Z",
+    "resetFilters": "Filter zurücksetzen",
+    "openWiki": "Wiki öffnen"
+  }
 }

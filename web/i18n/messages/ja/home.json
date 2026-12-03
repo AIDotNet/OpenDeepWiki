@@ -211,5 +211,34 @@
       "noMatch": "一致する組織がありません"
     }
   },
-  "mcpIntegrationShort": "MCP 連携"
+  "mcpIntegrationShort": "MCP 連携",
+  "hero": {
+    "eyebrow": "AI コードベース知識ハブ",
+    "statsRepos": "公開 Wiki",
+    "statsReady": "準備完了",
+    "statsLanguages": "言語",
+    "statsOrgs": "組織",
+    "searchShortcut": "/ キーで検索",
+    "clearSearch": "検索をクリア",
+    "jumpToWiki": "Wiki を開く",
+    "quickJumpHint": "リポジトリパスを検出しました — Enter で開く",
+    "refresh": "リポジトリ一覧を更新"
+  },
+  "spotlight": {
+    "title": "注目の Wiki",
+    "subtitle": "生成済みの人気公開ドキュメント",
+    "viewAllTrending": "人気をすべて見る"
+  },
+  "filters": {
+    "statusAll": "すべて",
+    "statusReady": "準備完了",
+    "statusActive": "生成中",
+    "sortLabel": "並び替え",
+    "sortDefault": "おすすめ順",
+    "sortStars": "スター数順",
+    "sortNewest": "新着順",
+    "sortName": "名前 A–Z",
+    "resetFilters": "フィルターをリセット",
+    "openWiki": "Wiki を開く"
+  }
 }
