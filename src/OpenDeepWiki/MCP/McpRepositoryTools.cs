@@ -422,18 +422,6 @@ public class McpRepositoryTools
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    private static AiRequestType ParseRequestType(string? provider)
-    {
-        return provider?.ToLowerInvariant() switch
-        {
-            "openai" => AiRequestType.OpenAI,
-            "openairesponses" => AiRequestType.OpenAIResponses,
-            "anthropic" => AiRequestType.Anthropic,
-            "azureopenai" => AiRequestType.AzureOpenAI,
-            _ => AiRequestType.OpenAI
-        };
-    }
-
     private static string NormalizeRelativePath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return string.Empty;

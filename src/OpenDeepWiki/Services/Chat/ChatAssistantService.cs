@@ -1237,21 +1237,6 @@ public class ChatAssistantService : IChatAssistantService
     }
 
     /// <summary>
-    /// Parses the provider string to AiRequestType.
-    /// </summary>
-    private static AiRequestType ParseRequestType(string provider)
-    {
-        return provider.ToLowerInvariant() switch
-        {
-            "openai" => AiRequestType.OpenAI,
-            "openairesponses" => AiRequestType.OpenAIResponses,
-            "anthropic" => AiRequestType.Anthropic,
-            "azureopenai" => AiRequestType.AzureOpenAI,
-            _ => AiRequestType.OpenAI
-        };
-    }
-
-    /// <summary>
     /// Gets the repository working directory path based on owner, repo name and branch.
     /// The repository is cloned to {RepositoriesDirectory}/{org}/{repo}/branches/{branch}/tree/
     /// </summary>

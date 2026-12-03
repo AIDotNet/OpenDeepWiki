@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text;
-using Anthropic.Models.Messages;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -266,23 +265,52 @@ public class AgentExecutor : IAgentExecutor
             yield break;
         }
 
-        var chunks = new List<AgentResponseChunk>();
         string? streamError = null;
         var usageAccumulator = new AiUsageAccumulator();
 
-        try
+        await using (var enumerator = agent
+            .RunStreamingAsync(chatMessages, thread, cancellationToken: cts.Token)
+            .GetAsyncEnumerator(cts.Token))
         {
-            await foreach (var update in agent.RunStreamingAsync(chatMessages, thread, cancellationToken: cts.Token))
+            while (true)
             {
+                bool hasNext;
+                try
+                {
+                    hasNext = await enumerator.MoveNextAsync();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex,
+                        "Error during streaming for session {SessionId}",
+                        session.SessionId);
+                    streamError = CreateFriendlyErrorMessage(ex);
+                    break;
+                }
+
+                if (!hasNext)
+                {
+                    break;
+                }
+
+                var update = enumerator.Current;
                 usageAccumulator.Add(update);
 
                 if (!string.IsNullOrEmpty(update.Text))
                 {
-                    chunks.Add(AgentResponseChunk.CreateContent(update.Text));
+                    yield return AgentResponseChunk.CreateContent(update.Text);
                 }
             }
-            chunks.Add(AgentResponseChunk.CreateComplete());
+        }
 
+        if (streamError != null)
+        {
+            yield return AgentResponseChunk.CreateError(streamError);
+            yield break;
+        }
+
+        try
+        {
             var usageSnapshot = usageAccumulator.Snapshot;
             var inputTokens = usageSnapshot.InputTokens;
             var outputTokens = usageSnapshot.OutputTokens;
@@ -317,20 +345,11 @@ public class AgentExecutor : IAgentExecutor
         catch (Exception ex)
         {
             _logger.LogError(ex,
-                "Error during streaming for session {SessionId}",
+                "Error recording token usage for session {SessionId}",
                 session.SessionId);
-            streamError = CreateFriendlyErrorMessage(ex);
         }
 
-        foreach (var chunk in chunks)
-        {
-            yield return chunk;
-        }
-
-        if (streamError != null)
-        {
-            yield return AgentResponseChunk.CreateError(streamError);
-        }
+        yield return AgentResponseChunk.CreateComplete();
     }
 
     /// <summary>

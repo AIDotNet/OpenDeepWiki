@@ -93,7 +93,7 @@ namespace OpenDeepWiki.Agents
             ChatClientAgentOptions clientAgentOptions,
             AiRequestOptions options)
         {
-            var option = ResolveOptions(options, true);
+            var option = ResolveOptions(options);
             var httpClient = CreateHttpClient();
 
             switch (option.RequestType)
@@ -186,9 +186,7 @@ namespace OpenDeepWiki.Agents
             }
         }
 
-        private static AiRequestOptions ResolveOptions(
-            AiRequestOptions? options,
-            bool allowEnvironmentFallback)
+        private static AiRequestOptions ResolveOptions(AiRequestOptions? options)
         {
             var resolved = new AiRequestOptions
             {
@@ -227,18 +225,6 @@ namespace OpenDeepWiki.Agents
                 "AI API key is not configured. Configure an AI provider and bind a model in system settings.");
         }
 
-        private static AiRequestType? TryParseRequestType(string? requestType)
-        {
-            if (string.IsNullOrWhiteSpace(requestType))
-            {
-                return null;
-            }
-
-            return Enum.TryParse<AiRequestType>(requestType, true, out var parsed)
-                ? parsed
-                : null;
-        }
-
         /// <summary>
         /// Creates a ChatClientAgent with the specified tools.
         /// </summary>
@@ -254,7 +240,7 @@ namespace OpenDeepWiki.Agents
             AiRequestOptions? requestOptions = null,
             ChatToolMode? toolMode = null)
         {
-            var option = ResolveOptions(requestOptions ?? _options, true);
+            var option = ResolveOptions(requestOptions ?? _options);
 
             // Ensure tools are set in chat options
             clientAgentOptions.ChatOptions ??= new ChatOptions();
@@ -279,7 +265,7 @@ namespace OpenDeepWiki.Agents
             int maxToken = 32000,
             AiRequestOptions? requestOptions = null)
         {
-            var option = ResolveOptions(requestOptions ?? _options, true);
+            var option = ResolveOptions(requestOptions ?? _options);
             var clientAgentOptions = new ChatClientAgentOptions
             {
                 ChatOptions = new ChatOptions()

@@ -262,7 +262,7 @@ public class McpGlobalTools
     [McpServerTool, Description("Read one generated wiki document by repository owner, repository name, document path, and optional language/branch.")]
     public static async Task<string> ReadDoc(
         IContext context,
-        [Description("Repository owner/org, for example YD_HW/services.")] string owner,
+        [Description("Repository owner/org, for example AIDotNet.")] string owner,
         [Description("Repository name.")] string repo,
         [Description("Wiki document path returned by SearchDocs.")] string path,
         [Description("Preferred wiki language code. Default: zh. Pass empty to allow any language.")] string language = "zh",

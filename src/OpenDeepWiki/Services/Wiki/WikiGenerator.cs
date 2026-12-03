@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
-using Anthropic.Models.Messages;
 using AIDotNet.Toon;
 using Microsoft.Agents.AI;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +9,6 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenAI.Chat;
-using OpenAI.Responses;
 using OpenDeepWiki.Agents;
 using OpenDeepWiki.Agents.Tools;
 using OpenDeepWiki.EFCore;
@@ -22,36 +20,6 @@ using OpenDeepWiki.Services.Repositories;
 using ChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
 namespace OpenDeepWiki.Services.Wiki;
-
-/// <summary>
-/// Token usage statistics for tracking AI model consumption.
-/// </summary>
-public class TokenUsageStats
-{
-    public int InputTokens { get; private set; }
-    public int OutputTokens { get; private set; }
-    public int TotalTokens => InputTokens + OutputTokens;
-    public int ToolCallCount { get; private set; }
-
-    public void Add(int inputTokens, int outputTokens, int toolCalls = 0)
-    {
-        InputTokens += inputTokens;
-        OutputTokens += outputTokens;
-        ToolCallCount += toolCalls;
-    }
-
-    public void Reset()
-    {
-        InputTokens = 0;
-        OutputTokens = 0;
-        ToolCallCount = 0;
-    }
-
-    public override string ToString()
-    {
-        return $"InputTokens: {InputTokens}, OutputTokens: {OutputTokens}, TotalTokens: {TotalTokens}, ToolCalls: {ToolCallCount}";
-    }
-}
 
 /// <summary>
 /// Implementation of IWikiGenerator using AI agents.
@@ -1500,10 +1468,7 @@ Source grounding:
 
                 if (retryCount < _options.MaxRetryAttempts)
                 {
-                    // Exponential backoff with jitter: base_delay * 2^(attempt-1) + random(0, 1000ms)
-                    var exponentialDelay = _options.RetryDelayMs * Math.Pow(2, retryCount - 1);
-                    var jitter = Random.Shared.Next(0, 1000);
-                    var totalDelay = (int)Math.Min(exponentialDelay + jitter, 60000); // Cap at 60 seconds
+                    var totalDelay = CalculateRetryDelayMs(retryCount);
 
                     _logger.LogInformation(
                         "Retrying AI agent in {Delay}ms (exponential backoff). Operation: {Operation}, Attempt: {NextAttempt}/{MaxAttempts}",
@@ -2266,8 +2231,7 @@ Translated document:";
 
                 if (retryCount < _options.MaxRetryAttempts)
                 {
-                    var delay = _options.RetryDelayMs * Math.Pow(2, retryCount - 1) + Random.Shared.Next(0, 1000);
-                    await Task.Delay((int)Math.Min(delay, 60000), cancellationToken);
+                    await Task.Delay(CalculateRetryDelayMs(retryCount), cancellationToken);
                 }
             }
         }
@@ -2393,8 +2357,7 @@ Translated mind map:";
 
                 if (retryCount < _options.MaxRetryAttempts)
                 {
-                    var delay = _options.RetryDelayMs * Math.Pow(2, retryCount - 1) + Random.Shared.Next(0, 1000);
-                    await Task.Delay((int)Math.Min(delay, 60000), cancellationToken);
+                    await Task.Delay(CalculateRetryDelayMs(retryCount), cancellationToken);
                 }
             }
         }

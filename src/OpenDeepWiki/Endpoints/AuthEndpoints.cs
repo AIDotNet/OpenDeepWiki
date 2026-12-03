@@ -22,7 +22,7 @@ public static class AuthEndpoints
                 var response = await authService.LoginAsync(request);
                 return Results.Ok(new { success = true, data = response });
             }
-            catch (UnauthorizedAccessException ex)
+            catch (UnauthorizedAccessException)
             {
                 return Results.Unauthorized();
             }

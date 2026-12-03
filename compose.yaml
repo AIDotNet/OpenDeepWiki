@@ -24,7 +24,8 @@
 
       # 仓库存储目录
       - REPOSITORIES_DIRECTORY=/data
-      - RepositoryAnalyzer__AllowedLocalPathRoots__0=${LOCAL_IMPORT_ROOT:-/host/home/zhangruibo}
+      # 可选：允许导入的宿主机本地目录（需配合下方 volumes 挂载）
+      # - RepositoryAnalyzer__AllowedLocalPathRoots__0=${LOCAL_IMPORT_ROOT:-/host/repos}
 
       # AI 服务配置 (全局默认，用于 Chat 等功能)
       - CHAT_API_KEY=${CHAT_API_KEY:-your-chat-api-key}
@@ -76,7 +77,8 @@
       - WIKI_LANGUAGES=${WIKI_LANGUAGES:-en,zh,zh-tw,ja,ko,es,fr,de,pt-br,pl,ru,ar}
     volumes:
       - ./data:/data
-      - /home/zhangruibo:/host/home/zhangruibo:ro
+      # 可选：如需启用本地目录导入，请取消注释并替换为实际路径
+      # - /path/to/local/repos:/host/repos:ro
       - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
 
   web:

@@ -28,6 +28,15 @@ public class RepositorySkillMarkdownBuilderTests
         {
             new()
             {
+                Id = "intro",
+                BranchLanguageId = language.Id,
+                Title = "Introduction",
+                Path = "intro",
+                Order = 0,
+                DocFileId = "doc-intro"
+            },
+            new()
+            {
                 Id = "overview",
                 BranchLanguageId = language.Id,
                 Title = "Overview",
@@ -58,7 +67,9 @@ public class RepositorySkillMarkdownBuilderTests
         Assert.Contains("description: \"Generated repository documentation skill for AIDotNet/OpenDeepWiki.\"", markdown);
         Assert.Contains("Documentation language: `zh`", markdown);
         Assert.Contains("Use this skill when answering questions", markdown);
-        Assert.Contains("- [Overview](references/docs/Overview.md)", markdown);
+        Assert.Contains("- [Introduction](references/docs/Introduction.md)", markdown);
+        // 目录节点（含子节点）仅作为导航，不生成独立文档条目
+        Assert.DoesNotContain("- [Overview](references/docs/Overview.md)", markdown);
         Assert.Contains("  - [API Guide](references/docs/Overview/API%20Guide.md)", markdown);
     }
 

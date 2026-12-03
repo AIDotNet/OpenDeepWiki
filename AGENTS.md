@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents in this repository. Scope: the whole repo. `CLAUDE.md` is a shorter current overview; `README.md` covers Docker deployment and environment variables. `.github/copilot-instructions.md` describes the legacy KoalaWiki layout (`src/KoalaWiki/`, `web-site/`, FastService `FastApi` services, `KoalaWiki.Core` migrations) that no longer exists in this tree — do not follow its paths or commands.
+Guidance for coding agents in this repository. Scope: the whole repo. `CLAUDE.md` is a shorter current overview; `README.md` covers Docker deployment and environment variables.
 
 OpenDeepWiki converts Git repositories, ZIP archives, and local directories into AI-generated documentation sites, served by a Next.js public site with chat and MCP endpoints. Backend: ASP.NET Core on .NET 10. Frontend: Next.js 16 App Router (`web/`). Separate docs site: `docs/` (Fumadocs).
 
@@ -14,13 +14,13 @@ OpenDeepWiki converts Git repositories, ZIP archives, and local directories into
 - `src/OpenDeepWiki/Agents/` — AI provider binding through `AgentFactory` (Microsoft.Agents.AI), including the HTTP handler chain documented in its `CreateHttpClient` comment. Prompt assets are `src/OpenDeepWiki/prompts/*.md`, copied to output via the csproj `Content` glob.
 - `web/` — Next.js public site and admin UI. All API calls go through `web/lib/api-client.ts` (`api.get/post/...`), which the catch-all route `web/app/api/[...path]/route.ts` proxies at runtime to the backend via `API_PROXY_URL`.
 - `tests/OpenDeepWiki.Tests/` — xUnit with FsCheck, Moq, and EF Core InMemory/Sqlite. Folders mirror backend areas (`Services/`, `Agents/`, `Infrastructure/`, …); the project references the main csproj directly.
-- `docs/` — separate Fumadocs app; `scripts/` — deployment helpers; `DatabaseQuery/` — standalone helper console project, not part of `OpenDeepWiki.sln`.
+- `docs/` — separate Fumadocs app; `scripts/` — deployment helpers.
 
 Dependency direction: `OpenDeepWiki` → provider contexts → `OpenDeepWiki.EFCore` → `OpenDeepWiki.Entities`. Entities and EFCore must not reference the app or services.
 
 ## Commands
 
-The package manager for `web/` is **npm**. `web/bun.lock` exists but nothing consumes it: `web/Dockerfile` runs `npm ci` against `package-lock.json` (the comment there explains it avoids an npm peer-resolution crash and keeps builds reproducible) and the Makefile uses `npm install`. Do not switch package managers.
+The package manager for `web/` is **npm**. `web/Dockerfile` runs `npm ci` against `package-lock.json` (the comment there explains it avoids an npm peer-resolution crash and keeps builds reproducible) and the Makefile uses `npm install`. Do not switch package managers.
 
 Backend:
 

@@ -35,10 +35,10 @@ public class SSEEventFormatPropertyTests
     /// </summary>
     private static Gen<Dictionary<string, object>?> GenerateArguments()
     {
-        return Gen.OneOf(
+        return Gen.OneOf<Dictionary<string, object>?>(
             Gen.Constant<Dictionary<string, object>?>(null),
-            Gen.Constant(new Dictionary<string, object> { { "path", "docs/intro" } }),
-            Gen.Constant(new Dictionary<string, object> { { "query", "search term" }, { "limit", 10 } }));
+            Gen.Constant<Dictionary<string, object>?>(new Dictionary<string, object> { { "path", "docs/intro" } }),
+            Gen.Constant<Dictionary<string, object>?>(new Dictionary<string, object> { { "query", "search term" }, { "limit", 10 } }));
     }
 
     /// <summary>

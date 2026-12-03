@@ -484,8 +484,8 @@ export function MarkdownRenderer({ content, language }: MarkdownRendererProps) {
     return createHeadingIdMap(texts);
   }, [content]);
 
-  // 追踪每个 heading text 使用的次数
-  const usedCounts = useMemo(() => new Map<string, number>(), [content]);
+  // 每次渲染独立追踪重复标题的计数，避免重渲染时沿用旧计数导致锚点错位
+  const usedCounts = new Map<string, number>();
 
   const getHeadingId = (text: string) => {
     const normalizedText = text

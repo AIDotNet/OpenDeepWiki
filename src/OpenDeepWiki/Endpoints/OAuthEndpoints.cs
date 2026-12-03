@@ -12,8 +12,7 @@ public static class OAuthEndpoints
     public static IEndpointRouteBuilder MapOAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/oauth")
-            .WithTags("OAuth认证")
-            .WithOpenApi();
+            .WithTags("OAuth认证");
 
         // 获取OAuth授权URL
         group.MapGet("/{provider}/authorize", async (

@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using Anthropic.Models.Messages;
 using LibGit2Sharp;
 using Microsoft.Agents.AI;
 using Microsoft.EntityFrameworkCore;
@@ -145,7 +144,21 @@ public class EmbedService : IEmbedService
         }
 
         var app = await _chatAppService.GetAppByAppIdAsync(appId, cancellationToken);
+        return ValidateApp(app);
+    }
 
+    /// <inheritdoc />
+    public async Task<(bool IsValid, string? ErrorCode, string? ErrorMessage)> ValidateDomainAsync(
+        string appId,
+        string? domain,
+        CancellationToken cancellationToken = default)
+    {
+        var app = await _chatAppService.GetAppByAppIdAsync(appId, cancellationToken);
+        return ValidateDomain(app, domain);
+    }
+
+    private static (bool IsValid, string? ErrorCode, string? ErrorMessage) ValidateApp(ChatAppDto? app)
+    {
         if (app == null)
         {
             return (false, "INVALID_APP_ID", "应用不存在");
@@ -170,14 +183,8 @@ public class EmbedService : IEmbedService
         return (true, null, null);
     }
 
-    /// <inheritdoc />
-    public async Task<(bool IsValid, string? ErrorCode, string? ErrorMessage)> ValidateDomainAsync(
-        string appId,
-        string? domain,
-        CancellationToken cancellationToken = default)
+    private static (bool IsValid, string? ErrorCode, string? ErrorMessage) ValidateDomain(ChatAppDto? app, string? domain)
     {
-        var app = await _chatAppService.GetAppByAppIdAsync(appId, cancellationToken);
-
         if (app == null)
         {
             return (false, "INVALID_APP_ID", "应用不存在");
@@ -212,44 +219,47 @@ public class EmbedService : IEmbedService
         return (true, null, null);
     }
 
+    private async Task<(ChatAppDto? App, string? ErrorCode, string? ErrorMessage)> LoadAndValidateAppAsync(
+        string appId,
+        string? domain,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(appId))
+        {
+            return (null, "INVALID_APP_ID", "AppId不能为空");
+        }
+
+        var app = await _chatAppService.GetAppByAppIdAsync(appId, cancellationToken);
+
+        var (isAppValid, appErrorCode, appErrorMessage) = ValidateApp(app);
+        if (!isAppValid)
+        {
+            return (null, appErrorCode, appErrorMessage);
+        }
+
+        var (isDomainValid, domainErrorCode, domainErrorMessage) = ValidateDomain(app, domain);
+        if (!isDomainValid)
+        {
+            return (null, domainErrorCode, domainErrorMessage);
+        }
+
+        return (app, null, null);
+    }
+
     /// <inheritdoc />
     public async Task<EmbedConfigDto> GetAppConfigAsync(
         string appId,
         string? domain,
         CancellationToken cancellationToken = default)
     {
-        // Validate AppId
-        var (isAppValid, appErrorCode, appErrorMessage) = await ValidateAppAsync(appId, cancellationToken);
-        if (!isAppValid)
-        {
-            return new EmbedConfigDto
-            {
-                Valid = false,
-                ErrorCode = appErrorCode,
-                ErrorMessage = appErrorMessage
-            };
-        }
-
-        // Validate domain
-        var (isDomainValid, domainErrorCode, domainErrorMessage) = await ValidateDomainAsync(appId, domain, cancellationToken);
-        if (!isDomainValid)
-        {
-            return new EmbedConfigDto
-            {
-                Valid = false,
-                ErrorCode = domainErrorCode,
-                ErrorMessage = domainErrorMessage
-            };
-        }
-
-        var app = await _chatAppService.GetAppByAppIdAsync(appId, cancellationToken);
+        var (app, errorCode, errorMessage) = await LoadAndValidateAppAsync(appId, domain, cancellationToken);
         if (app == null)
         {
             return new EmbedConfigDto
             {
                 Valid = false,
-                ErrorCode = "INVALID_APP_ID",
-                ErrorMessage = "应用不存在"
+                ErrorCode = errorCode,
+                ErrorMessage = errorMessage
             };
         }
 
@@ -270,40 +280,13 @@ public class EmbedService : IEmbedService
         string? sourceDomain,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // Validate AppId
-        var (isAppValid, appErrorCode, appErrorMessage) = await ValidateAppAsync(request.AppId, cancellationToken);
-        if (!isAppValid)
-        {
-            yield return new SSEEvent
-            {
-                Type = SSEEventType.Error,
-                Data = SSEErrorResponse.CreateNonRetryable(appErrorCode!, appErrorMessage)
-            };
-            yield break;
-        }
-
-        // Validate domain
-        var (isDomainValid, domainErrorCode, domainErrorMessage) = await ValidateDomainAsync(request.AppId, sourceDomain, cancellationToken);
-        if (!isDomainValid)
-        {
-            yield return new SSEEvent
-            {
-                Type = SSEEventType.Error,
-                Data = SSEErrorResponse.CreateNonRetryable(domainErrorCode!, domainErrorMessage)
-            };
-            yield break;
-        }
-
-        // Get app configuration
-        var app = await _chatAppService.GetAppByAppIdAsync(request.AppId, cancellationToken);
+        var (app, errorCode, errorMessage) = await LoadAndValidateAppAsync(request.AppId, sourceDomain, cancellationToken);
         if (app == null)
         {
             yield return new SSEEvent
             {
                 Type = SSEEventType.Error,
-                Data = SSEErrorResponse.CreateNonRetryable(
-                    ChatErrorCodes.INVALID_APP_ID,
-                    "应用不存在")
+                Data = SSEErrorResponse.CreateNonRetryable(errorCode ?? ChatErrorCodes.INVALID_APP_ID, errorMessage)
             };
             yield break;
         }
@@ -638,21 +621,6 @@ public class EmbedService : IEmbedService
         }
 
         return chatMessages;
-    }
-
-    /// <summary>
-    /// Parses the provider string to AiRequestType.
-    /// </summary>
-    private static AiRequestType ParseRequestType(string provider)
-    {
-        return provider.ToLowerInvariant() switch
-        {
-            "openai" => AiRequestType.OpenAI,
-            "openairesponses" => AiRequestType.OpenAIResponses,
-            "anthropic" => AiRequestType.Anthropic,
-            "azureopenai" => AiRequestType.AzureOpenAI,
-            _ => AiRequestType.OpenAI
-        };
     }
 
     /// <summary>

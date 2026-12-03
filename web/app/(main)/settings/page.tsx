@@ -51,23 +51,6 @@ export default function SettingsPage() {
   const [revokeTarget, setRevokeTarget] = useState<UserApiKeyListItem | null>(null);
   const [isRevoking, setIsRevoking] = useState(false);
 
-  useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      router.push("/auth?returnUrl=/settings");
-    }
-  }, [authLoading, isAuthenticated, router]);
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      loadSettings();
-      loadApiKeys();
-    }
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    loadSystemVersion();
-  }, []);
-
   const loadSettings = async () => {
     try {
       const data = await getUserSettings();
@@ -87,6 +70,35 @@ export default function SettingsPage() {
       // 使用默认版本
     }
   };
+
+  const loadApiKeys = async () => {
+    setApiKeysLoading(true);
+    try {
+      const data = await getUserApiKeys();
+      setApiKeys(data);
+    } catch {
+      toast.error(t("settings.apiKeys.fetchFailed"));
+    } finally {
+      setApiKeysLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      router.push("/auth?returnUrl=/settings");
+    }
+  }, [authLoading, isAuthenticated, router]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadSettings();
+      loadApiKeys();
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    loadSystemVersion();
+  }, []);
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -108,18 +120,6 @@ export default function SettingsPage() {
   const handleLanguageChange = (value: string) => {
     setSettings((prev) => ({ ...prev, language: value }));
     // 语言切换由 LanguageToggle 组件处理，这里只保存设置
-  };
-
-  const loadApiKeys = async () => {
-    setApiKeysLoading(true);
-    try {
-      const data = await getUserApiKeys();
-      setApiKeys(data);
-    } catch {
-      toast.error(t("settings.apiKeys.fetchFailed"));
-    } finally {
-      setApiKeysLoading(false);
-    }
   };
 
   const handleCreateKey = async () => {

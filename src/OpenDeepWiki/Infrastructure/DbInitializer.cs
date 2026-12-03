@@ -558,8 +558,10 @@ public static class DbInitializer
         var result = await cmd.ExecuteScalarAsync();
         if (Convert.ToInt64(result) == 0)
         {
+#pragma warning disable EF1002 // tableName、columnName、columnDefinition 均为内部硬编码迁移定义，非外部输入
             await ctx.Database.ExecuteSqlRawAsync(
                 $"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnDefinition}");
+#pragma warning restore EF1002
         }
     }
 

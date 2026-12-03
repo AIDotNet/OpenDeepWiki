@@ -87,8 +87,8 @@ export default function AdminApiKeysPage() {
       setShowKeyDialog(true);
       setCopied(false);
       fetchData();
-    } catch (error: any) {
-      toast.error(error.message || t("admin.apiKeys.createFailed"));
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : t("admin.apiKeys.createFailed"));
     }
   };
 
@@ -108,8 +108,8 @@ export default function AdminApiKeysPage() {
       toast.success(t("admin.apiKeys.revoked"));
       setDeleteId(null);
       fetchData();
-    } catch (error: any) {
-      toast.error(error.message || t("admin.apiKeys.revokeFailed"));
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : t("admin.apiKeys.revokeFailed"));
     }
   };
 

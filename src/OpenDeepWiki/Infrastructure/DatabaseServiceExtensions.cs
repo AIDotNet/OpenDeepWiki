@@ -1,4 +1,5 @@
-using OpenDeepWiki.EFCore;
+using OpenDeepWiki.Postgresql;
+using OpenDeepWiki.Sqlite;
 
 namespace OpenDeepWiki.Infrastructure;
 
@@ -22,51 +23,10 @@ public static class DatabaseServiceExtensions
 
         return dbType switch
         {
-            "sqlite" => AddSqlite(services, connectionString),
-            "postgresql" or "postgres" => AddPostgresql(services, connectionString),
+            "sqlite" => services.AddOpenDeepWikiSqlite(connectionString),
+            "postgresql" or "postgres" => services.AddOpenDeepWikiPostgresql(connectionString),
             _ => throw new InvalidOperationException($"不支持的数据库类型: {dbType}。支持的类型: sqlite, postgresql")
         };
-    }
-
-    private static IServiceCollection AddSqlite(IServiceCollection services, string connectionString)
-    {
-        // 动态加载 Sqlite 程序集
-        var assembly = LoadProviderAssembly("OpenDeepWiki.Sqlite");
-        var extensionType = assembly.GetType("OpenDeepWiki.Sqlite.SqliteServiceCollectionExtensions")
-            ?? throw new InvalidOperationException("找不到 SqliteServiceCollectionExtensions 类型");
-
-        var method = extensionType.GetMethod("AddOpenDeepWikiSqlite")
-            ?? throw new InvalidOperationException("找不到 AddOpenDeepWikiSqlite 方法");
-
-        method.Invoke(null, [services, connectionString]);
-        return services;
-    }
-
-    private static IServiceCollection AddPostgresql(IServiceCollection services, string connectionString)
-    {
-        // 动态加载 Postgresql 程序集
-        var assembly = LoadProviderAssembly("OpenDeepWiki.Postgresql");
-        var extensionType = assembly.GetType("OpenDeepWiki.Postgresql.PostgresqlServiceCollectionExtensions")
-            ?? throw new InvalidOperationException("找不到 PostgresqlServiceCollectionExtensions 类型");
-
-        var method = extensionType.GetMethod("AddOpenDeepWikiPostgresql")
-            ?? throw new InvalidOperationException("找不到 AddOpenDeepWikiPostgresql 方法");
-
-        method.Invoke(null, [services, connectionString]);
-        return services;
-    }
-
-    private static System.Reflection.Assembly LoadProviderAssembly(string assemblyName)
-    {
-        try
-        {
-            return System.Reflection.Assembly.Load(assemblyName);
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException(
-                $"无法加载数据库提供程序程序集 '{assemblyName}'。请确保已添加对应的项目引用。", ex);
-        }
     }
 
     private static string GetDefaultConnectionString(string dbType)

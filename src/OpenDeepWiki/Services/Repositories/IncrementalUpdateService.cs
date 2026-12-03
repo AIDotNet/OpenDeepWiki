@@ -20,6 +20,7 @@ public class IncrementalUpdateService : IIncrementalUpdateService
     private readonly ISubscriberNotificationService _notificationService;
     private readonly IContext _context;
     private readonly IncrementalUpdateOptions _options;
+    private readonly RepositoryAnalyzerOptions _analyzerOptions;
     private readonly ILogger<IncrementalUpdateService> _logger;
 
     public IncrementalUpdateService(
@@ -29,7 +30,8 @@ public class IncrementalUpdateService : IIncrementalUpdateService
         ISubscriberNotificationService notificationService,
         IContext context,
         IOptions<IncrementalUpdateOptions> options,
-        ILogger<IncrementalUpdateService> logger)
+        ILogger<IncrementalUpdateService> logger,
+        IOptions<RepositoryAnalyzerOptions>? analyzerOptions = null)
     {
         _repositoryAnalyzer = repositoryAnalyzer;
         _wikiGenerator = wikiGenerator;
@@ -37,6 +39,7 @@ public class IncrementalUpdateService : IIncrementalUpdateService
         _notificationService = notificationService;
         _context = context;
         _options = options.Value;
+        _analyzerOptions = analyzerOptions?.Value ?? new RepositoryAnalyzerOptions();
         _logger = logger;
     }
 
@@ -399,7 +402,7 @@ public class IncrementalUpdateService : IIncrementalUpdateService
                             "Workspace appears corrupted, cleaning up. Repository: {Org}/{Repo}",
                             repository.OrgName, repository.RepoName);
 
-                        await CleanupCorruptedWorkspaceAsync(repository, cancellationToken);
+                        await CleanupCorruptedWorkspaceAsync(repository, branchName, cancellationToken);
                     }
 
                     var delay = _options.RetryBaseDelayMs * (int)Math.Pow(2, retryCount - 1);
@@ -429,6 +432,7 @@ public class IncrementalUpdateService : IIncrementalUpdateService
 
     private async Task CleanupCorruptedWorkspaceAsync(
         Repository repository,
+        string branchName,
         CancellationToken cancellationToken)
     {
         try
@@ -436,7 +440,13 @@ public class IncrementalUpdateService : IIncrementalUpdateService
             var workspace = new RepositoryWorkspace
             {
                 Organization = repository.OrgName,
-                RepositoryName = repository.RepoName
+                RepositoryName = repository.RepoName,
+                BranchName = branchName,
+                WorkingDirectory = RepositoryWorkspacePath.ForBranch(
+                    _analyzerOptions,
+                    repository.OrgName,
+                    repository.RepoName,
+                    branchName)
             };
 
             await _repositoryAnalyzer.CleanupWorkspaceAsync(workspace, cancellationToken);

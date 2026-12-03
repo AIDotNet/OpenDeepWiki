@@ -41,7 +41,7 @@ const features = [
     icon: Brain,
     title: 'AI 智能分析',
     description:
-      '利用 Semantic Kernel 进行智能代码分析、目录生成和内容创建。',
+      '利用 Microsoft.Agents.AI 进行智能代码分析、目录生成和内容创建。',
   },
   {
     icon: Plug,

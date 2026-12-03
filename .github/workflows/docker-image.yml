@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
+    # Directory.Packages.props 变更由 release.yml 负责发布与推送镜像，避免重复构建
+    paths-ignore:
+      - Directory.Packages.props
 
 jobs:
   # 后端与前端镜像并行构建，互不阻塞

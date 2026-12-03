@@ -7,7 +7,6 @@ using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Entities;
 using OpenDeepWiki.Models;
 using OpenDeepWiki.Services.Auth;
-using OpenDeepWiki.Services.GitHub;
 using OpenDeepWiki.Services.Organizations;
 
 namespace OpenDeepWiki.Services.Repositories;
@@ -18,7 +17,6 @@ public class RepositoryService(
     IContext context,
     IGitPlatformService gitPlatformService,
     IUserContext userContext,
-    IGitHubAppService gitHubAppService,
     IOrganizationService organizationService,
     IRepositoryFullRegenerationCleaner fullRegenerationCleaner,
     IRepositoryGenerationLockService generationLockService,

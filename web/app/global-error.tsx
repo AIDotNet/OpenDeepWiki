@@ -64,6 +64,8 @@ export default function GlobalError() {
       <p className="mt-3 text-sm text-muted-foreground">
         {copy.description}
       </p>
+      {/* global-error 渲染在根布局之外，故意使用原生 <a> 触发完整页面重载 */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
       <a
         href="/"
         className="mt-6 inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"

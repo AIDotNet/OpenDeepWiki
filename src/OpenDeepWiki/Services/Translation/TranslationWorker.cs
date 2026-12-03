@@ -226,7 +226,7 @@ public class TranslationWorker : BackgroundService
             await processingLogService.LogAsync(
                 task.RepositoryId,
                 ProcessingStep.Translation,
-                $"寮€濮嬬炕璇戜换鍔? {task.TargetLanguageCode}",
+                $"开始翻译任务: {task.TargetLanguageCode}",
                 cancellationToken: stoppingToken);
         }
 
@@ -297,7 +297,7 @@ public class TranslationWorker : BackgroundService
                     await processingLogService.LogAsync(
                         task.RepositoryId,
                         ProcessingStep.Translation,
-                        $"缈昏瘧瀹屾垚: {task.TargetLanguageCode}锛岃€楁椂 {stopwatch.ElapsedMilliseconds}ms",
+                        $"翻译完成: {task.TargetLanguageCode}，耗时 {stopwatch.ElapsedMilliseconds}ms",
                         cancellationToken: stoppingToken);
                 }
             }
@@ -325,7 +325,7 @@ public class TranslationWorker : BackgroundService
                 await processingLogService.LogAsync(
                     task.RepositoryId,
                     ProcessingStep.Translation,
-                    $"缈昏瘧澶辫触: {task.TargetLanguageCode} - {ex.Message}",
+                    $"翻译失败: {task.TargetLanguageCode} - {ex.Message}",
                     cancellationToken: stoppingToken);
             }
         }

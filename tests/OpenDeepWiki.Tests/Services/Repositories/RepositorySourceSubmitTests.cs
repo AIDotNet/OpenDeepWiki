@@ -978,7 +978,6 @@ public class RepositorySourceSubmitTests
             context,
             gitPlatformService ?? Mock.Of<IGitPlatformService>(),
             new TestUserContext(userId, isAdmin),
-            Mock.Of<IGitHubAppService>(),
             Mock.Of<IOrganizationService>(),
             new RepositoryFullRegenerationCleaner(),
             new RepositoryGenerationLockService(context),

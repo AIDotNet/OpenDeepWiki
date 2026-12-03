@@ -680,11 +680,11 @@ export function EmbedChatWidget({
  * 消息内容组件 - 简单的Markdown渲染
  */
 function MessageContent({ content, isDark }: { content: string; isDark: boolean }) {
-  if (!content) return null
-
   // 简单的Markdown处理
   const processedContent = React.useMemo(() => {
-    let html = content
+    if (!content) return ""
+
+    const html = content
       // 转义HTML
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -699,13 +699,21 @@ function MessageContent({ content, isDark }: { content: string; isDark: boolean 
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       // 斜体
       .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-      // 链接
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" class="text-indigo-400 underline">$1</a>')
+      // 链接（仅允许安全的 http/https/相对路径，防止 javascript: XSS）
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label: string, rawUrl: string) => {
+        const trimmed = rawUrl.trim()
+        const isSafeUrl = /^https?:\/\//i.test(trimmed) || trimmed.startsWith('/') || trimmed.startsWith('#')
+        if (!isSafeUrl) return label
+        const safeHref = trimmed.replace(/"/g, '&quot;')
+        return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline">${label}</a>`
+      })
       // 换行
       .replace(/\n/g, '<br>')
 
     return html
   }, [content, isDark])
+
+  if (!content) return null
 
   return (
     <div 

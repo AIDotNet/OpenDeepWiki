@@ -161,7 +161,15 @@ public class GraphifyArtifactWorker : BackgroundService
                 branch.LastCommitId,
                 cancellationToken);
 
-            var result = await runner.GenerateAsync(workspace, cancellationToken);
+            GraphifyRunResult result;
+            try
+            {
+                result = await runner.GenerateAsync(workspace, cancellationToken);
+            }
+            finally
+            {
+                await repositoryAnalyzer.CleanupWorkspaceAsync(workspace, CancellationToken.None);
+            }
 
             artifact.Status = GraphifyArtifactStatus.Completed;
             artifact.CommitId = result.CommitId;

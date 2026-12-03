@@ -667,16 +667,6 @@ public class RepositoryDocsService(
                ?? languages.OrderBy(item => item.CreatedAt).First();
     }
 
-    private async Task<RepositoryBranch> GetDefaultBranchAsync(string repositoryId)
-    {
-        return await GetBranchAsync(repositoryId, null);
-    }
-
-    private async Task<BranchLanguage> GetDefaultLanguageAsync(string branchId)
-    {
-        return await GetLanguageAsync(branchId, null);
-    }
-
     private static string NormalizePath(string path)
     {
         return System.Net.WebUtility.UrlDecode(path.Trim().Trim('/'));

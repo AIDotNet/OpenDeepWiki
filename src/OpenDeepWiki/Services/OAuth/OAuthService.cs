@@ -178,10 +178,10 @@ public class OAuthService : IOAuthService
         else
         {
             // 尝试通过邮箱查找现有用户
-            user = await _context.Users
+            var existingUser = await _context.Users
                 .FirstOrDefaultAsync(u => u.Email == oauthUserInfo.Email && !u.IsDeleted);
 
-            if (user == null)
+            if (existingUser == null)
             {
                 // 创建新用户
                 user = new User
@@ -210,6 +210,10 @@ public class OAuthService : IOAuthService
                     };
                     _context.UserRoles.Add(userRole);
                 }
+            }
+            else
+            {
+                user = existingUser;
             }
 
             // 创建OAuth绑定

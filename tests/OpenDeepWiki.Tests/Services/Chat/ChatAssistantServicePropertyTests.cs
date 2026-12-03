@@ -47,7 +47,7 @@ public class ChatAssistantServicePropertyTests
     {
         return GenerateEnabledModelIds().SelectMany(enabledIds =>
             Gen.Elements(true, false).SelectMany(isEnabled =>
-                (enabledIds.Count > 0 ? Gen.Elements(enabledIds.ToArray()) : Gen.Constant<string?>(null))
+                (enabledIds.Count > 0 ? Gen.Elements<string?>(enabledIds.ToArray()) : Gen.Constant<string?>(null))
                     .Select(defaultId => new ChatAssistantConfigDto
                     {
                         IsEnabled = isEnabled,
