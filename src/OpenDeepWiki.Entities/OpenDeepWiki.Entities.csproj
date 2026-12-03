@@ -9,7 +9,6 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Abstractions" />
-    <PackageReference Include="System.ComponentModel.Annotations" />
   </ItemGroup>
 
 </Project>

@@ -9,7 +9,6 @@ import {
   Building2,
   ChevronRight,
   Cog,
-  Github,
   GitBranch,
   Home,
   KeyRound,
@@ -19,6 +18,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
+import { GitHubIcon as Github } from "@/components/icons/github-icon";
 
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";

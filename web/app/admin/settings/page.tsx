@@ -22,7 +22,6 @@ import {
   Eye,
   EyeOff,
   Globe,
-  Github,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -32,8 +31,8 @@ import {
   Shield,
   SlidersHorizontal,
   X,
-  type LucideIcon,
 } from "lucide-react";
+import { GitHubIcon as Github } from "@/components/icons/github-icon";
 import { toast } from "sonner";
 import { useTranslations } from "@/hooks/use-translations";
 import { PageHeader } from "@/components/admin/page-header";
@@ -48,7 +47,7 @@ interface SettingGroup {
 interface CategoryMeta {
   label: string;
   description: string;
-  icon: LucideIcon;
+  icon: React.ComponentType<{ className?: string }>;
   tone: string;
 }
 

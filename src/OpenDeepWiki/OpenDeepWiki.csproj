@@ -17,7 +17,6 @@
         </PackageReference>
         <PackageReference Include="Microsoft.Agents.AI" />
         <PackageReference Include="Microsoft.Agents.AI.Anthropic" />
-        <PackageReference Include="Microsoft.Agents.AI.AzureAI" />
         <PackageReference Include="Azure.AI.OpenAI" />
         <PackageReference Include="Microsoft.Agents.AI.OpenAI" />
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
@@ -38,10 +37,8 @@
         <PackageReference Include="Serilog.Enrichers.Environment" />
         <PackageReference Include="Serilog.Enrichers.Thread" />
         <PackageReference Include="Serilog.Enrichers.Process" />
-        <PackageReference Include="Serilog.Expressions" />
         <PackageReference Include="YamlDotNet" />
         <PackageReference Include="ModelContextProtocol.AspNetCore" />
-        <PackageReference Include="ModelContextProtocol" />
     </ItemGroup>
 
     <ItemGroup>
