@@ -5,6 +5,7 @@ using OpenDeepWiki.Entities;
 using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Services.AI;
 using OpenDeepWiki.Services.Admin;
+using OpenDeepWiki.Sqlite;
 using Xunit;
 
 namespace OpenDeepWiki.Tests.Services.AI;
@@ -190,6 +191,70 @@ public class AiProviderPresetSeederTests
         Assert.Equal("gpt-5.2", contentModelSetting.Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MigrateAsync_RetriesInterruptedSeedWithoutOverridingExistingDisabledPreset(
+        bool presetAlreadyExists)
+    {
+        const string legacyKey = "synthetic-migration-key";
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var options = new DbContextOptionsBuilder<SqliteDbContext>()
+                .UseSqlite($"Data Source={Path.Combine(directory.FullName, "migration.db")};Pooling=False")
+                .Options;
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["AI:Endpoint"] = "https://api.openai.com/v1",
+                    ["AI:ApiKey"] = legacyKey,
+                    ["AI:RequestType"] = "OpenAI",
+                    ["WIKI_CONTENT_MODEL"] = "gpt-5.2"
+                })
+                .Build();
+
+            await using (var first = new SqliteDbContext(options))
+            {
+                await first.Database.EnsureCreatedAsync();
+                var seeder = CreateSeeder(first);
+                if (presetAlreadyExists)
+                {
+                    await seeder.EnsureBuiltInProvidersAsync();
+                }
+
+                var migration = new AiConfigurationMigrationService(
+                    first,
+                    configuration,
+                    new InterruptAfterSeeding(seeder),
+                    NullLogger<AiConfigurationMigrationService>.Instance);
+                await Assert.ThrowsAsync<SimulatedSeedInterruptionException>(() => migration.MigrateAsync());
+            }
+
+            await using (var restarted = new SqliteDbContext(options))
+            {
+                var migration = new AiConfigurationMigrationService(
+                    restarted,
+                    configuration,
+                    CreateSeeder(restarted),
+                    NullLogger<AiConfigurationMigrationService>.Instance);
+                await migration.MigrateAsync();
+            }
+
+            await using var verification = new SqliteDbContext(options);
+            var provider = await verification.AiProviderConfigs.SingleAsync(p => p.Name == "openai");
+            var binding = await verification.SystemSettings
+                .SingleAsync(s => s.Key == SystemSettingDefaults.WikiContentProviderId);
+            Assert.Equal(provider.Id, binding.Value);
+            Assert.Equal(legacyKey, provider.ApiKey);
+            Assert.Equal(!presetAlreadyExists, provider.IsActive);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task MigrateAsync_DeduplicatesLegacyBindingsWithSameEndpoint()
     {
@@ -365,6 +430,18 @@ public class AiProviderPresetSeederTests
             m.ModelId == "deepseek-v4-flash" &&
             m.IsActive &&
             !m.IsDeleted));
+    }
+
+    private sealed class SimulatedSeedInterruptionException : Exception;
+
+    private sealed class InterruptAfterSeeding(IAiProviderPresetSeeder inner) : IAiProviderPresetSeeder
+    {
+        public async Task<IReadOnlyList<AiProviderConfig>> EnsureBuiltInProvidersAsync(
+            CancellationToken cancellationToken = default)
+        {
+            await inner.EnsureBuiltInProvidersAsync(cancellationToken);
+            throw new SimulatedSeedInterruptionException();
+        }
     }
 
     private static AiProviderPresetSeeder CreateSeeder(IContext context)

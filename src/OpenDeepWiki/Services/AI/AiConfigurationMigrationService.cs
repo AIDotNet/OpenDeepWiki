@@ -42,6 +42,13 @@ public class AiConfigurationMigrationService : IAiConfigurationMigrationService
 
     public async Task MigrateAsync(CancellationToken cancellationToken = default)
     {
+        // 确保播种与迁移一并提交；中断后重试仍能识别本次创建的预设。
+        await using var transaction = _context is DbContext dbContext &&
+                                      dbContext.Database.IsRelational() &&
+                                      dbContext.Database.CurrentTransaction == null
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
         var createdPresets = await _presetSeeder.EnsureBuiltInProvidersAsync(cancellationToken);
         await ConsolidateTaskScopedLegacyProvidersAsync(cancellationToken);
 
@@ -110,6 +117,10 @@ public class AiConfigurationMigrationService : IAiConfigurationMigrationService
         await ConsolidateTaskScopedLegacyProvidersAsync(cancellationToken);
         ActivateBoundNewPresets(createdPresets);
         await _context.SaveChangesAsync(cancellationToken);
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
     }
 
     private void ActivateBoundNewPresets(IReadOnlyList<AiProviderConfig> createdPresets)
