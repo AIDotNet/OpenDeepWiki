@@ -42,7 +42,7 @@ public class AiConfigurationMigrationService : IAiConfigurationMigrationService
 
     public async Task MigrateAsync(CancellationToken cancellationToken = default)
     {
-        await _presetSeeder.EnsureBuiltInProvidersAsync(cancellationToken);
+        var createdPresets = await _presetSeeder.EnsureBuiltInProvidersAsync(cancellationToken);
         await ConsolidateTaskScopedLegacyProvidersAsync(cancellationToken);
 
         var aiFallback = new LegacyAiSettings(
@@ -108,7 +108,33 @@ public class AiConfigurationMigrationService : IAiConfigurationMigrationService
         await MigrateModelConfigsAsync(cancellationToken);
         await MigrateChatAppsAsync(cancellationToken);
         await ConsolidateTaskScopedLegacyProvidersAsync(cancellationToken);
+        ActivateBoundNewPresets(createdPresets);
         await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    private void ActivateBoundNewPresets(IReadOnlyList<AiProviderConfig> createdPresets)
+    {
+        if (createdPresets.Count == 0)
+        {
+            return;
+        }
+
+        var boundProviderIds = _context.SystemSettings.Local
+            .Where(s => !s.IsDeleted && IsProviderBindingSettingKey(s.Key))
+            .Select(s => s.Value)
+            .Concat(_context.ModelConfigs.Local.Where(m => !m.IsDeleted).Select(m => m.AiProviderId))
+            .Concat(_context.ChatApps.Local.Where(a => !a.IsDeleted).Select(a => a.AiProviderId))
+            .ToHashSet(StringComparer.Ordinal);
+
+        // 仅启用本次播种且已有迁移绑定的预设，保留管理员对现有预设的禁用设置。
+        foreach (var provider in createdPresets)
+        {
+            if (!provider.IsDeleted && boundProviderIds.Contains(provider.Id) &&
+                !string.IsNullOrWhiteSpace(provider.ApiKey))
+            {
+                provider.IsActive = true;
+            }
+        }
     }
 
     private async Task<LegacyAiSettings> MigrateBindingAsync(

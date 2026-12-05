@@ -142,20 +142,31 @@ public class AiProviderPresetSeederTests
         Assert.Equal("OpenAI", model.ProviderType);
     }
 
-    [Fact]
-    public async Task MigrateAsync_ReusesMatchingBuiltInProvider()
+    [Theory]
+    [InlineData(false, "legacy-secret", true)]
+    [InlineData(true, "legacy-secret", false)]
+    [InlineData(false, null, false)]
+    public async Task MigrateAsync_ReusesMatchingBuiltInProvider(
+        bool presetAlreadyExists,
+        string? legacyKey,
+        bool expectedActive)
     {
         await using var context = CreateContext();
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["AI:Endpoint"] = "https://api.openai.com/v1",
-                ["AI:ApiKey"] = "legacy-secret",
+                ["AI:ApiKey"] = legacyKey,
                 ["AI:RequestType"] = "OpenAI",
                 ["WIKI_CONTENT_MODEL"] = "gpt-5.2"
             })
             .Build();
         var seeder = CreateSeeder(context);
+        if (presetAlreadyExists)
+        {
+            await seeder.EnsureBuiltInProvidersAsync();
+        }
+
         var migration = new AiConfigurationMigrationService(
             context,
             configuration,
@@ -165,7 +176,8 @@ public class AiProviderPresetSeederTests
         await migration.MigrateAsync();
 
         var provider = await context.AiProviderConfigs.SingleAsync(p => p.Name == "openai");
-        Assert.Equal("legacy-secret", provider.ApiKey);
+        Assert.Equal(legacyKey, provider.ApiKey);
+        Assert.Equal(expectedActive, provider.IsActive);
         Assert.Empty(await context.AiProviderConfigs
             .Where(p => p.Name.StartsWith("legacy-wiki") && !p.IsDeleted)
             .ToListAsync());
