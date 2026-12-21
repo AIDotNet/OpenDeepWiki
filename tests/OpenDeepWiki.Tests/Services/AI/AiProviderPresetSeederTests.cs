@@ -17,8 +17,8 @@ public class AiProviderPresetSeederTests
     {
         var catalog = new AiProviderPresetCatalog();
 
-        Assert.Equal(30, catalog.Presets.Count);
-        Assert.Equal(617, catalog.Presets.Sum(p => p.DefaultModels.Count));
+        Assert.Equal(31, catalog.Presets.Count);
+        Assert.Equal(618, catalog.Presets.Sum(p => p.DefaultModels.Count));
         Assert.Contains(catalog.Presets, p => p.BuiltinId == "routin-ai" && p.DefaultEnabled == true);
         Assert.Contains(catalog.Presets, p => p.BuiltinId == "codex-oauth" && p.AuthMode == "oauth");
         Assert.Contains(catalog.Presets.Single(p => p.BuiltinId == "openai").DefaultModels,
@@ -43,6 +43,12 @@ public class AiProviderPresetSeederTests
             p => p.BuiltinId == "cheaperinference" &&
                  p.DefaultBaseUrl == "https://api.cheaperinference.com/v1" &&
                  p.DefaultModels.Any(m => m.Id == "gpt-5.4-mini"));
+        Assert.Contains(catalog.Presets,
+            p => p.BuiltinId == "nodecode" &&
+                 p.DefaultBaseUrl == "https://api.nodecode.ai/v1" &&
+                 p.Homepage == "https://nodecode.ai/docs/cyber" &&
+                 p.ApiKeyUrl == "https://nodecode.ai/account/keys" &&
+                 p.DefaultModels.Any(m => m.Id == "nodecode-cyber-v1"));
     }
 
     [Fact]
@@ -54,8 +60,8 @@ public class AiProviderPresetSeederTests
         await seeder.EnsureBuiltInProvidersAsync();
         await seeder.EnsureBuiltInProvidersAsync();
 
-        Assert.Equal(30, await context.AiProviderConfigs.CountAsync(p => !p.IsDeleted));
-        Assert.Equal(617, await context.AiModelConfigs.CountAsync(m => !m.IsDeleted));
+        Assert.Equal(31, await context.AiProviderConfigs.CountAsync(p => !p.IsDeleted));
+        Assert.Equal(618, await context.AiModelConfigs.CountAsync(m => !m.IsDeleted));
 
         var apiRoute = await context.AiProviderConfigs.SingleAsync(p => p.Name == "api-route");
         Assert.True(apiRoute.IsBuiltIn);
@@ -68,6 +74,25 @@ public class AiProviderPresetSeederTests
             m.ProviderId == apiRoute.Id && m.ModelId == "deepseek-v4-flash");
         Assert.Null(apiRouteModel.InputTokenPrice);
         Assert.Null(apiRouteModel.OutputTokenPrice);
+
+        var nodecode = await context.AiProviderConfigs.SingleAsync(p => p.Name == "nodecode");
+        Assert.True(nodecode.IsBuiltIn);
+        Assert.False(nodecode.IsActive);
+        Assert.Equal("OpenAI", nodecode.ProviderType);
+        Assert.Equal("https://api.nodecode.ai/v1", nodecode.BaseUrl);
+        Assert.Equal("nodecode-cyber-v1", nodecode.DefaultModelId);
+        Assert.Equal("https://nodecode.ai/icon.svg", nodecode.IconUrl);
+        Assert.True(nodecode.SupportsModelDiscovery);
+        var nodecodeModel = await context.AiModelConfigs.SingleAsync(m =>
+            m.ProviderId == nodecode.Id && m.ModelId == "nodecode-cyber-v1");
+        Assert.Equal(1048576, nodecodeModel.ContextWindow);
+        Assert.Equal(131072, nodecodeModel.MaxOutputTokens);
+        Assert.Equal(0.33m, nodecodeModel.InputTokenPrice);
+        Assert.Equal(1.32m, nodecodeModel.OutputTokenPrice);
+        Assert.Equal(0.009m, nodecodeModel.CacheHitTokenPrice);
+        Assert.True(nodecodeModel.SupportsVision);
+        Assert.True(nodecodeModel.SupportsTools);
+        Assert.True(nodecodeModel.SupportsThinking);
 
         var codex = await context.AiProviderConfigs.SingleAsync(p => p.Name == "codex-oauth");
         Assert.True(codex.IsBuiltIn);
