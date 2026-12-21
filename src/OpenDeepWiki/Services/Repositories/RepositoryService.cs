@@ -179,6 +179,11 @@ public class RepositoryService(
     [HttpPost("/assign")]
     public async Task<RepositoryAssignment> AssignAsync([FromBody] RepositoryAssignRequest request)
     {
+        if (!RepositoryAccessPolicy.IsAdmin(userContext))
+        {
+            throw new UnauthorizedAccessException("仅管理员可以分配仓库");
+        }
+
         var repository = await context.Repositories
             .AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == request.RepositoryId);
@@ -218,6 +223,9 @@ public class RepositoryService(
     {
         var query = context.Repositories.AsNoTracking().Where(r => !r.IsDeleted);
 
+        var currentUserId = userContext.UserId;
+        var isAdmin = RepositoryAccessPolicy.IsAdmin(userContext);
+
         if (!string.IsNullOrWhiteSpace(ownerId))
         {
             query = query.Where(r => r.OwnerUserId == ownerId && !r.IsDepartmentOwned);
@@ -244,6 +252,26 @@ public class RepositoryService(
         if (!string.IsNullOrWhiteSpace(language))
         {
             query = query.Where(r => r.PrimaryLanguage == language);
+        }
+
+        if (!isAdmin)
+        {
+            var departmentIds = await context.UserDepartments
+                .AsNoTracking()
+                .Where(assignment => assignment.UserId == currentUserId && !assignment.IsDeleted)
+                .Select(assignment => assignment.DepartmentId)
+                .ToListAsync();
+
+            var departmentRepoIds = await context.RepositoryAssignments
+                .AsNoTracking()
+                .Where(assignment => departmentIds.Contains(assignment.DepartmentId) && !assignment.IsDeleted)
+                .Select(assignment => assignment.RepositoryId)
+                .ToListAsync();
+
+            query = query.Where(r =>
+                r.IsPublic ||
+                (!string.IsNullOrWhiteSpace(currentUserId) && r.OwnerUserId == currentUserId) ||
+                departmentRepoIds.Contains(r.Id));
         }
 
         var total = await query.CountAsync();

@@ -4,12 +4,14 @@ using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Entities;
 using OpenDeepWiki.Infrastructure;
 using OpenDeepWiki.Models;
+using OpenDeepWiki.Services.Auth;
+using OpenDeepWiki.Services.Repositories;
 
 namespace OpenDeepWiki.Services.Wiki;
 
 [MiniApi(Route = "/api/v1/wiki")]
 [Tags("Wiki")]
-public class WikiService(IContext context)
+public class WikiService(IContext context, IUserContext? userContext = null)
 {
     private const string DefaultLanguageCode = "zh";
 
@@ -21,6 +23,11 @@ public class WikiService(IContext context)
     {
         (org, repo) = RepositoryRouteDecoder.DecodeOwnerAndRepo(org, repo);
         var repository = await GetRepositoryAsync(org, repo);
+        if (!await RepositoryAccessPolicy.CanReadAsync(context, userContext, repository))
+        {
+            throw new KeyNotFoundException($"仓库 '{org}/{repo}' 不存在");
+        }
+
         var branch = await GetDefaultBranchAsync(repository.Id);
         var language = await GetDefaultLanguageAsync(branch.Id);
 
@@ -55,6 +62,11 @@ public class WikiService(IContext context)
     {
         (org, repo) = RepositoryRouteDecoder.DecodeOwnerAndRepo(org, repo);
         var repository = await GetRepositoryAsync(org, repo);
+        if (!await RepositoryAccessPolicy.CanReadAsync(context, userContext, repository))
+        {
+            throw new KeyNotFoundException($"仓库 '{org}/{repo}' 不存在");
+        }
+
         var branch = await GetDefaultBranchAsync(repository.Id);
         var language = await GetDefaultLanguageAsync(branch.Id);
         var normalizedPath = NormalizePath(path);

@@ -8,6 +8,7 @@ using OpenDeepWiki.Models;
 using System.IO.Compression;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
+using OpenDeepWiki.Services.Auth;
 using OpenDeepWiki.Services.Graphify;
 
 namespace OpenDeepWiki.Services.Repositories;
@@ -19,7 +20,8 @@ public class RepositoryDocsService(
     IGitPlatformService gitPlatformService,
     ICache cache,
     IGraphifyArtifactService graphifyArtifactService,
-    IRepositorySkillMarkdownBuilder skillMarkdownBuilder)
+    IRepositorySkillMarkdownBuilder skillMarkdownBuilder,
+    IUserContext? userContext = null)
 {
     private const string FallbackLanguageCode = "zh"; // 当没有默认语言标记时的回退语言
     private const int ExportRateLimitMinutes = 5; // 导出限流：5分钟内只能导出一次
@@ -48,6 +50,11 @@ public class RepositoryDocsService(
         }
 
         var (response, isCacheable, isStableState) = await GetBranchesCoreAsync(owner, repo);
+
+        if (!response.Branches.Any() && !await CanAccessRepositoryAsync(owner, repo))
+        {
+            return new RepositoryBranchesResponse { Branches = [], Languages = [] };
+        }
 
         if (isCacheable)
         {
@@ -185,6 +192,18 @@ public class RepositoryDocsService(
         }
 
         var (response, isCacheable, isStableState) = await GetTreeCoreAsync(owner, repo, branch, lang);
+
+        if (response.Exists && !await CanAccessRepositoryAsync(owner, repo))
+        {
+            return new RepositoryTreeResponse
+            {
+                Owner = owner,
+                Repo = repo,
+                Exists = false,
+                Status = RepositoryStatus.Pending,
+                Nodes = []
+            };
+        }
 
         if (isCacheable)
         {
@@ -343,6 +362,11 @@ public class RepositoryDocsService(
     {
         (owner, repo) = RepositoryRouteDecoder.DecodeOwnerAndRepo(owner, repo);
 
+        if (!await CanAccessRepositoryAsync(owner, repo))
+        {
+            return Results.NotFound("Graphify artifact not found");
+        }
+
         var artifact = await graphifyArtifactService.GetCompletedArtifactAsync(owner, repo, branch);
         if (artifact == null || string.IsNullOrWhiteSpace(artifact.EntryFilePath))
         {
@@ -365,6 +389,11 @@ public class RepositoryDocsService(
         [FromQuery] string? branch = null)
     {
         (owner, repo) = RepositoryRouteDecoder.DecodeOwnerAndRepo(owner, repo);
+
+        if (!await CanAccessRepositoryAsync(owner, repo))
+        {
+            return Results.NotFound("Graphify report not found");
+        }
 
         var artifact = await graphifyArtifactService.GetCompletedArtifactAsync(owner, repo, branch);
         if (artifact == null || string.IsNullOrWhiteSpace(artifact.ReportPath))
@@ -450,6 +479,11 @@ public class RepositoryDocsService(
         }
 
         var (response, isCacheable, isStableState) = await GetDocCoreAsync(owner, repo, normalizedSlug, branch, lang);
+
+        if (response.Exists && !await CanAccessRepositoryAsync(owner, repo))
+        {
+            return new RepositoryDocResponse { Slug = normalizedSlug, Exists = false };
+        }
 
         if (isCacheable)
         {
@@ -733,7 +767,7 @@ public class RepositoryDocsService(
     {
         (owner, repo) = RepositoryRouteDecoder.DecodeOwnerAndRepo(owner, repo);
         var repository = await GetRepositoryAsync(owner, repo);
-        if (repository is null)
+        if (repository is null || !await RepositoryAccessPolicy.CanReadAsync(context, userContext, repository))
         {
             return new NotFoundObjectResult("仓库不存在");
         }
@@ -979,5 +1013,11 @@ public class RepositoryDocsService(
                 return candidate;
             }
         }
+    }
+
+    private async Task<bool> CanAccessRepositoryAsync(string owner, string repo)
+    {
+        var repository = await GetRepositoryAsync(owner, repo);
+        return repository is not null && await RepositoryAccessPolicy.CanReadAsync(context, userContext, repository);
     }
 }

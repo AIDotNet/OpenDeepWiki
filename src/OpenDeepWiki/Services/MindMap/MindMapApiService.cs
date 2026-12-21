@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Entities;
 using OpenDeepWiki.Infrastructure;
+using OpenDeepWiki.Services.Auth;
+using OpenDeepWiki.Services.Repositories;
 
 namespace OpenDeepWiki.Services.MindMap;
 
@@ -11,7 +13,7 @@ namespace OpenDeepWiki.Services.MindMap;
 /// </summary>
 [MiniApi(Route = "/api/v1/repos")]
 [Tags("思维导图")]
-public class MindMapApiService(IContext context)
+public class MindMapApiService(IContext context, IUserContext? userContext = null)
 {
     /// <summary>
     /// 获取仓库项目架构思维导图
@@ -29,7 +31,7 @@ public class MindMapApiService(IContext context)
             .AsNoTracking()
             .FirstOrDefaultAsync(r => r.OrgName == owner && r.RepoName == repo);
 
-        if (repository is null)
+        if (repository is null || !await RepositoryAccessPolicy.CanReadAsync(context, userContext, repository))
         {
             return Results.NotFound(new { error = "仓库不存在" });
         }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Entities;
 using OpenDeepWiki.Infrastructure;
+using OpenDeepWiki.Services.Auth;
 
 namespace OpenDeepWiki.Services.Repositories;
 
@@ -11,7 +12,7 @@ namespace OpenDeepWiki.Services.Repositories;
 /// </summary>
 [MiniApi(Route = "/api/v1/repos")]
 [Tags("处理日志")]
-public class ProcessingLogApiService(IContext context, IProcessingLogService processingLogService)
+public class ProcessingLogApiService(IContext context, IProcessingLogService processingLogService, IUserContext? userContext = null)
 {
     /// <summary>
     /// 获取仓库处理日志
@@ -32,7 +33,7 @@ public class ProcessingLogApiService(IContext context, IProcessingLogService pro
 
         var repository = await GetRepositoryAsync(owner, repo);
 
-        if (repository is null)
+        if (repository is null || !await RepositoryAccessPolicy.CanReadAsync(context, userContext, repository))
         {
             return Results.NotFound(new { error = "仓库不存在" });
         }
