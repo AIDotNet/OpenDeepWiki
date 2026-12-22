@@ -127,9 +127,10 @@ public class WikiGenerator : IWikiGenerator
                 repoContext.ProjectType, string.Join(", ", repoContext.EntryPoints));
 
             _logger.LogDebug("Loading mindmap-generator prompt template");
-            var prompt = await _promptPlugin.LoadPromptAsync(
+            var prompt = await LoadPromptForRepositoryAsync(
                 "mindmap-generator",
-                cancellationToken: cancellationToken);
+                workspace,
+                cancellationToken);
             _logger.LogDebug("Prompt template loaded. Length: {PromptLength} chars", prompt.Length);
 
             _logger.LogDebug("Initializing tools for mind map generation");
@@ -233,9 +234,10 @@ Remember to call WriteMindMapAsync with the complete mind map content.
                 repoContext.ProjectType, string.Join(", ", repoContext.EntryPoints));
 
             _logger.LogDebug("Loading catalog-generator prompt template");
-            var prompt = await _promptPlugin.LoadPromptAsync(
+            var prompt = await LoadPromptForRepositoryAsync(
                 "catalog-generator",
-                cancellationToken: cancellationToken);
+                workspace,
+                cancellationToken);
             _logger.LogDebug("Prompt template loaded. Length: {PromptLength} chars", prompt.Length);
 
             _logger.LogDebug("Initializing tools for catalog generation");
@@ -260,7 +262,7 @@ Remember to call WriteMindMapAsync with the complete mind map content.
 
             var userMessage = $@"Generate Wiki catalog for the repository described in the runtime context.
 
-Execute the workflow now. The runtime context already contains the directory tree, README, key files, and entry points. Use at most {_options.MaxCatalogSourceToolCalls} total calls across ListFiles, Grep, and ReadFile only for quick confirmation. If a source tool returns SOURCE_TOOL_BUDGET_REACHED, stop exploring and write the catalog immediately. Generate a focused catalog in {branchLanguage.LanguageCode}.";
+Execute the workflow now. Actively use up to {_options.MaxCatalogSourceToolCalls} total calls across ListFiles, Grep, and ReadFile to thoroughly discover major modules, entry points, controllers, services, data models, and frontend components beyond the initial directory tree before calling WriteCatalog. Follow the catalog architecture and rules defined in the system prompt. If a source tool returns SOURCE_TOOL_BUDGET_REACHED, stop exploring and write the catalog immediately. Generate a comprehensive catalog in {branchLanguage.LanguageCode}.";
 
             userMessage += $@"
 
@@ -656,9 +658,10 @@ Execute the workflow now. The runtime context already contains the directory tre
 
         try
         {
-            var prompt = await _promptPlugin.LoadPromptAsync(
+            var prompt = await LoadPromptForRepositoryAsync(
                 "incremental-updater",
-                cancellationToken: cancellationToken);
+                workspace,
+                cancellationToken);
 
             _logger.LogDebug("Initializing tools for incremental update");
             var toolSnapshot = await CreateToolSnapshotAsync(cancellationToken);
@@ -779,33 +782,24 @@ Please start executing the task.";
             // 构建文件引用的基础URL
             var gitBaseUrl = BuildGitFileBaseUrl(workspace.GitUrl, workspace.BranchName);
 
-            var prompt = await _promptPlugin.LoadPromptAsync(
+            var prompt = await LoadPromptForRepositoryAsync(
                 "content-generator",
-                cancellationToken: cancellationToken);
+                workspace,
+                cancellationToken);
 
             var userMessage = $@"Please generate Wiki document content for the catalog item described in the runtime context.
 
 ## Task Requirements
 
-1. **Gather Source Material**
-   - Source-discovery budget: at most {_options.MaxDocumentSourceToolCalls} total calls across ListFiles, Grep, and ReadFile for this page.
-   - Use at most 1-2 ListFiles/Grep calls to find source files related to the runtime catalog title.
-   - Read only the top 2-4 key implementation/configuration files. Use small excerpts; do not read whole large files.
-   - When any source tool reports SOURCE_TOOL_BUDGET_REACHED, immediately stop exploring and write the document with the evidence already collected.
+1. **Gather Source Material Thoroughly**
+   - Source-discovery budget: up to {_options.MaxDocumentSourceToolCalls} total calls across ListFiles, Grep, and ReadFile for this page.
+   - Use this budget actively to trace the complete business and technical chain for this catalog item across frontend pages/routes, controllers, services, downstream/upstream callers, MyBatis/ORM mappers & XML/SQL, entities, status enums, Redis/MQ/event handlers, and scheduled jobs.
+   - Read key implementation files completely (using offset/limit when a file exceeds 2000 lines) rather than stopping at shallow excerpts.
+   - When any source tool reports SOURCE_TOOL_BUDGET_REACHED, stop exploring and write the document with all verified evidence collected.
 
-2. **Document Structure** (Must Include)
-   - Title (H1): Must match catalog title
-   - Purpose and Scope: Explain what this page covers and what related catalog topics are intentionally left to sibling pages
-   - Overview: Explain purpose and use cases
-   - Architecture Diagram: Use Mermaid to illustrate component relationships, data flow, or system architecture
-   - Main Content: Deep, detailed explanation of implementation, architecture, and real control flow (use multiple subsections)
-   - Usage Examples: Multiple code examples extracted from actual source code
-   - Configuration Options (if applicable): List options in table format
-   - API Reference (if applicable): Method signatures, parameters, return values
-   - Failure Modes, Edge Cases & Concurrency (when source evidence exists)
-   - Performance / Operational notes and Extension Points (when applicable)
-   - Related Links: Links to related documentation and source files
-   - This is a right-sized DeepWiki-style catalog, so each leaf page must be a concise, source-backed reference for its specific topic — not a catch-all replacement for sibling pages
+2. **Document Structure**
+   - Follow the document structure template, section requirements, Mermaid diagram guidelines, and quality checklist defined in the system prompt.
+   - Keep the page thorough, source-backed, and bounded to the runtime catalog topic, cross-linking to related sibling pages when appropriate.
 
 3. **File Reference Links** (IMPORTANT)
    - When referencing source files, use the actual runtime File Reference Base URL shown below
@@ -876,22 +870,21 @@ Please start executing the task.";
    - Keep code identifiers in original form, do not translate
 
 6. **Output Requirements**
-     - Write the document INCREMENTALLY so its length is not capped by a single response:
-     * Call WriteDoc(content) first with the title, purpose and scope, overview, and architecture section
-     * Then call AppendDoc(content) only when a major required section does not fit in WriteDoc
-   - AppendDoc budget: at most {_options.MaxDocumentAppendOperations} calls for this page. When the budget is reached, stop appending and provide the final summary.
-   - Keep the page bounded; prioritize the most important architecture, workflow, configuration, and source-code entry points.
-   - Source files are automatically tracked from files you read
+   - Write the document INCREMENTALLY so its length is not capped by a single response:
+     * Call WriteDoc(content) first with the H1 title, brief summary, and opening sections (with the first Mermaid diagram)
+     * Call AppendDoc(content) for each remaining required section until the entire topic is thoroughly documented
+   - AppendDoc budget: up to {_options.MaxDocumentAppendOperations} calls for this page. When the budget is reached, stop appending and provide the final summary.
+   - Source files are automatically tracked from files you read.
 
 ## Execution Steps
 
-1. Analyze catalog title to determine document scope (treat it as a broad subsystem)
-2. Use ListFiles and Grep sparingly to find related source files
-3. Read a small number of key files, extract information and code examples
-4. Design appropriate Mermaid diagrams to illustrate architecture/flow
-5. Organize content following document structure template
-6. Ensure all file references use the correct URL format with branch
-7. Call WriteDoc(content), then at most the configured AppendDoc budget for remaining major sections. Stop when source or append budget is reached.
+1. Analyze catalog path and title to determine scope and target structure according to the system prompt
+2. Use ListFiles and Grep within the source-discovery budget to find all related frontend, backend, data, and integration files
+3. Read the relevant implementation files thoroughly to verify rules, module relationships, data flows, classes, and code excerpts
+4. Design verified Mermaid diagrams as specified in the system prompt
+5. Compose content strictly following the document structure template in the system prompt
+6. Ensure all file references use the correct runtime File Reference Base URL with branch and line anchors
+7. Call WriteDoc(content), then use AppendDoc up to the configured budget to finish every required section thoroughly. Stop when source or append budget is reached.
 
 ## Runtime Context
 
@@ -2843,5 +2836,57 @@ Translated mind map:";
             // Default: assume GitHub-like format
             return $"{normalizedUrl}/blob/{branchName}";
         }
+    }
+
+    private async Task<string> LoadPromptForRepositoryAsync(
+        string promptName,
+        RepositoryWorkspace workspace,
+        CancellationToken cancellationToken)
+    {
+        var configuredDir = _options.PromptsDirectory;
+        if (!string.IsNullOrWhiteSpace(configuredDir))
+        {
+            var baseDir = Path.IsPathRooted(configuredDir)
+                ? configuredDir
+                : Path.Combine(AppContext.BaseDirectory, configuredDir);
+
+            if (!Directory.Exists(baseDir) && !Path.IsPathRooted(configuredDir))
+            {
+                baseDir = Path.Combine(Directory.GetCurrentDirectory(), configuredDir);
+            }
+
+            if (Directory.Exists(baseDir))
+            {
+                var safeOrg = (workspace.Organization ?? string.Empty).Replace('/', '_').Replace('\\', '_').Trim();
+                var safeRepo = (workspace.RepositoryName ?? string.Empty).Replace('/', '_').Replace('\\', '_').Trim();
+                var fullBase = Path.GetFullPath(baseDir);
+                var candidates = new List<string>();
+
+                if (!string.IsNullOrEmpty(safeOrg) && !string.IsNullOrEmpty(safeRepo))
+                {
+                    candidates.Add(Path.Combine(fullBase, "repos", safeOrg, safeRepo, $"{promptName}.md"));
+                }
+
+                if (!string.IsNullOrEmpty(safeRepo))
+                {
+                    candidates.Add(Path.Combine(fullBase, "repos", safeRepo, $"{promptName}.md"));
+                }
+
+                foreach (var candidate in candidates)
+                {
+                    var fullCandidate = Path.GetFullPath(candidate);
+                    if (fullCandidate.StartsWith(fullBase + Path.DirectorySeparatorChar, StringComparison.Ordinal) &&
+                        File.Exists(fullCandidate))
+                    {
+                        _logger.LogInformation(
+                            "Loaded repository-specific prompt override. Repository: {Org}/{Repo}, Prompt: {PromptName}, Path: {Path}",
+                            workspace.Organization, workspace.RepositoryName, promptName, fullCandidate);
+                        return await File.ReadAllTextAsync(fullCandidate, cancellationToken);
+                    }
+                }
+            }
+        }
+
+        return await _promptPlugin.LoadPromptAsync(promptName, cancellationToken: cancellationToken);
     }
 }

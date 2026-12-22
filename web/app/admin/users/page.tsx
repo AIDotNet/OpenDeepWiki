@@ -209,7 +209,11 @@ export default function AdminUsersPage() {
   };
 
   const openRolesDialog = (user: AdminUser) => {
-    setSelectedRoles(user.roles || []);
+    const roleNames = user.roles || [];
+    const matchedRoleIds = roles
+      .filter((r) => roleNames.includes(r.name) || roleNames.includes(r.id))
+      .map((r) => r.id);
+    setSelectedRoles(matchedRoleIds);
     setShowRolesDialog(user);
   };
 
@@ -490,13 +494,13 @@ export default function AdminUsersPage() {
               <div key={role.id} className="flex items-center gap-2">
                 <Checkbox
                   id={role.id}
-                  checked={selectedRoles.includes(role.name)}
+                  checked={selectedRoles.includes(role.id)}
                   onCheckedChange={(checked) => {
                     if (checked) {
-                      setSelectedRoles([...selectedRoles, role.name]);
+                      setSelectedRoles([...selectedRoles, role.id]);
                     } else {
                       setSelectedRoles(
-                        selectedRoles.filter((r) => r !== role.name)
+                        selectedRoles.filter((r) => r !== role.id)
                       );
                     }
                   }}
