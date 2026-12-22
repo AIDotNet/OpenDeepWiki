@@ -870,9 +870,19 @@ Communities:
             startInfo.ArgumentList.Add(argument);
         }
 
+        if (!string.IsNullOrWhiteSpace(openAiBaseUrl))
+        {
+            startInfo.Environment["OPENAI_BASE_URL"] = openAiBaseUrl;
+        }
+
         if (!string.IsNullOrWhiteSpace(openAiApiKey))
         {
             startInfo.Environment["OPENAI_API_KEY"] = openAiApiKey;
+        }
+
+        if (!startInfo.Environment.ContainsKey("PYTHONHASHSEED"))
+        {
+            startInfo.Environment["PYTHONHASHSEED"] = "0";
         }
 
         if (environment != null)
