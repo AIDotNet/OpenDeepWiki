@@ -88,7 +88,10 @@ export async function cachedFetchJson<T>(
     if (!response.ok) {
       throw new Error(`Request failed with status ${response.status}`);
     }
-    return (await response.json()) as T;
+    const contentType = response.headers.get("content-type") ?? "";
+    return (contentType.includes("application/json")
+      ? await response.json()
+      : await response.text()) as T;
   }
 
   const cached = store.get(url);
