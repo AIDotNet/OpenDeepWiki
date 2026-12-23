@@ -82,8 +82,8 @@ export function MindMapPageContent({ owner, repo, mindMap }: MindMapPageContentP
   }
 
   return (
-    <div>
-      <div className="mb-6">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mb-4 shrink-0">
         <div className="mb-3 flex items-center gap-3">
           <Network className="h-7 w-7 text-blue-500" />
           <h1 className="text-2xl font-bold">{t("mindmap.title")}</h1>
@@ -93,7 +93,7 @@ export function MindMapPageContent({ owner, repo, mindMap }: MindMapPageContentP
         </p>
       </div>
 
-      <div className="-mx-4 md:-mx-6 lg:-mx-8">
+      <div className="-mx-4 flex min-h-0 flex-1 flex-col md:-mx-6 lg:-mx-8">
         <MindMapViewer
           content={mindMap.content}
           owner={owner}
