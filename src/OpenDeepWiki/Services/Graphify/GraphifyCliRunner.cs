@@ -26,9 +26,27 @@ public class GraphifyOptions
 
     public string? OutputRoot { get; set; }
 
+    public bool CodeOnly { get; set; }
+
+    public int? ExtractTokenBudget { get; set; }
+
+    public int? ExtractMaxConcurrency { get; set; }
+
+    public int? ExtractApiTimeoutSeconds { get; set; }
+
     public bool EnableLlmCommunityLabels { get; set; } = true;
 
-    public int CommunityLabelMaxNodes { get; set; } = 12;
+    public int CommunityLabelMaxNodes { get; set; } = 8;
+
+    public int CommunityLabelMaxSourceFiles { get; set; } = 3;
+
+    public int CommunityLabelBatchSize { get; set; } = 40;
+
+    public int CommunityLabelMaxCommunities { get; set; } = 200;
+
+    public int CommunityLabelMinNodes { get; set; } = 5;
+
+    public int CommunityLabelTimeoutSeconds { get; set; } = 180;
 
     public int TimeoutMinutes { get; set; } = 60;
 
@@ -65,7 +83,7 @@ public class GraphifyCliRunner : IGraphifyCliRunner
     {
         _options = options.Value;
         _logger = logger;
-        _httpClient = httpClient ?? new HttpClient();
+        _httpClient = httpClient ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     public GraphifyCliRunner(
@@ -156,6 +174,12 @@ public class GraphifyCliRunner : IGraphifyCliRunner
     {
         var args = new List<string> { "extract", workspacePath, "--out", artifactRoot };
 
+        if (_options.CodeOnly)
+        {
+            args.Add("--code-only");
+            return args.ToArray();
+        }
+
         var backend = ResolveBackend(ai);
         if (!string.IsNullOrWhiteSpace(backend))
         {
@@ -168,6 +192,24 @@ public class GraphifyCliRunner : IGraphifyCliRunner
         {
             args.Add("--model");
             args.Add(model);
+        }
+
+        if (_options.ExtractTokenBudget is > 0)
+        {
+            args.Add("--token-budget");
+            args.Add(_options.ExtractTokenBudget.Value.ToString());
+        }
+
+        if (_options.ExtractMaxConcurrency is > 0)
+        {
+            args.Add("--max-concurrency");
+            args.Add(_options.ExtractMaxConcurrency.Value.ToString());
+        }
+
+        if (_options.ExtractApiTimeoutSeconds is > 0)
+        {
+            args.Add("--api-timeout");
+            args.Add(_options.ExtractApiTimeoutSeconds.Value.ToString());
         }
 
         return args.ToArray();
@@ -192,7 +234,14 @@ public class GraphifyCliRunner : IGraphifyCliRunner
             return;
         }
 
-        var summaries = await LoadCommunitySummariesAsync(analysisPath, graphJsonPath, cancellationToken);
+        var maxNodes = _options.CommunityLabelMaxNodes <= 0 ? 8 : _options.CommunityLabelMaxNodes;
+        var maxSourceFiles = _options.CommunityLabelMaxSourceFiles <= 0 ? 3 : _options.CommunityLabelMaxSourceFiles;
+        var summaries = await LoadCommunitySummariesAsync(
+            analysisPath,
+            graphJsonPath,
+            maxNodes,
+            maxSourceFiles,
+            cancellationToken);
         if (summaries.Count == 0)
         {
             return;
@@ -248,6 +297,8 @@ public class GraphifyCliRunner : IGraphifyCliRunner
     private static async Task<List<CommunitySummary>> LoadCommunitySummariesAsync(
         string analysisPath,
         string graphJsonPath,
+        int maxNodes,
+        int maxSourceFiles,
         CancellationToken cancellationToken)
     {
         await using var stream = File.OpenRead(analysisPath);
@@ -291,7 +342,7 @@ public class GraphifyCliRunner : IGraphifyCliRunner
                     .Select(node => CleanNodeLabel(node.Label))
                     .Where(label => !string.IsNullOrWhiteSpace(label))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Take(12)
+                    .Take(maxNodes)
                     .ToList(),
                 nodes
                     .Select(node => node.SourceFile)
@@ -301,7 +352,7 @@ public class GraphifyCliRunner : IGraphifyCliRunner
                     .OrderByDescending(group => group.Count())
                     .ThenBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
                     .Select(group => group.Key)
-                    .Take(5)
+                    .Take(maxSourceFiles)
                     .ToList()));
         }
 
@@ -373,76 +424,170 @@ public class GraphifyCliRunner : IGraphifyCliRunner
             return null;
         }
 
+        var batchSize = _options.CommunityLabelBatchSize <= 0 ? 40 : _options.CommunityLabelBatchSize;
+        var maxCommunities = _options.CommunityLabelMaxCommunities <= 0
+            ? int.MaxValue
+            : _options.CommunityLabelMaxCommunities;
+        var minNodes = _options.CommunityLabelMinNodes <= 0 ? 1 : _options.CommunityLabelMinNodes;
+        var timeoutSeconds = _options.CommunityLabelTimeoutSeconds <= 0
+            ? 180
+            : _options.CommunityLabelTimeoutSeconds;
+
+        var orderedSummaries = summaries
+            .OrderByDescending(summary => summary.NodeCount)
+            .ThenBy(summary => int.TryParse(summary.Id, out var id) ? id : int.MaxValue)
+            .ThenBy(summary => summary.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var selectedSummaries = orderedSummaries.Count > batchSize
+            ? orderedSummaries
+                .Where(summary => summary.NodeCount >= minNodes)
+                .Take(maxCommunities)
+                .ToList()
+            : orderedSummaries;
+
+        if (selectedSummaries.Count == 0)
+        {
+            _logger.LogInformation(
+                "No Graphify communities met LLM labeling threshold (minNodes={MinNodes}, total={Total}); using fallback labels",
+                minNodes,
+                summaries.Count);
+            return null;
+        }
+
         var endpoint = (ai?.BaseUrl ?? "https://api.openai.com/v1").TrimEnd('/');
         var model = ai!.ModelId;
-        var requestPayload = new
+        var batches = selectedSummaries.Chunk(batchSize).ToList();
+        var mergedLabels = new Dictionary<string, string>(StringComparer.Ordinal);
+        var llmLabeledCount = 0;
+
+        for (var i = 0; i < batches.Count; i++)
         {
-            model,
-            temperature = 0,
-            messages = new object[]
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var batch = batches[i];
+            var batchNumber = i + 1;
+            var requestPayload = new
             {
-                new
+                model,
+                temperature = 0,
+                messages = new object[]
                 {
-                    role = "system",
-                    content = "You label code knowledge-graph communities. Return only JSON. Each label must be 2-5 English words, concrete, technical, and must not be 'Community N'."
-                },
-                new
-                {
-                    role = "user",
-                    content = BuildCommunityLabelPrompt(summaries)
+                    new
+                    {
+                        role = "system",
+                        content = "You label code knowledge-graph communities. Return only JSON. Each label must be 2-5 English words, concrete, technical, and must not be 'Community N'."
+                    },
+                    new
+                    {
+                        role = "user",
+                        content = BuildCommunityLabelPrompt(batch)
+                    }
                 }
-            }
-        };
+            };
 
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{endpoint}/chat/completions");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            request.Content = new StringContent(
-                JsonSerializer.Serialize(requestPayload),
-                Encoding.UTF8,
-                "application/json");
-
-            using var response = await _httpClient.SendAsync(request, cancellationToken);
-            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogWarning(
-                    "Graphify community LLM labeling failed. StatusCode: {StatusCode}, Body: {Body}",
-                    response.StatusCode,
-                    TrimForLog(responseBody, 1000));
-                return null;
-            }
-
-            Dictionary<string, string>? labels;
             try
             {
-                labels = ParseLlmCommunityLabels(responseBody, summaries);
+                using var batchTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                batchTimeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"{endpoint}/chat/completions");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                request.Content = new StringContent(
+                    JsonSerializer.Serialize(requestPayload),
+                    Encoding.UTF8,
+                    "application/json");
+
+                using var response = await _httpClient.SendAsync(request, batchTimeoutCts.Token);
+                var responseBody = await response.Content.ReadAsStringAsync(batchTimeoutCts.Token);
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogWarning(
+                        "Graphify community LLM labeling batch {Batch}/{TotalBatches} failed. StatusCode: {StatusCode}, Body: {Body}",
+                        batchNumber,
+                        batches.Count,
+                        response.StatusCode,
+                        TrimForLog(responseBody, 1000));
+                    continue;
+                }
+
+                Dictionary<string, string>? batchLabels;
+                try
+                {
+                    batchLabels = ParseLlmCommunityLabels(responseBody, batch);
+                }
+                catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Graphify community LLM labeling batch {Batch}/{TotalBatches} response parse failed. ErrorType: {ErrorType}, Body: {Body}",
+                        batchNumber,
+                        batches.Count,
+                        ex.GetType().Name,
+                        TrimForLog(responseBody, 1000));
+                    continue;
+                }
+
+                if (batchLabels == null)
+                {
+                    _logger.LogWarning(
+                        "Graphify community LLM labeling batch {Batch}/{TotalBatches} returned invalid JSON shape. Body: {Body}",
+                        batchNumber,
+                        batches.Count,
+                        TrimForLog(responseBody, 1000));
+                    continue;
+                }
+
+                foreach (var (id, label) in batchLabels)
+                {
+                    if (mergedLabels.TryAdd(id, label))
+                    {
+                        llmLabeledCount++;
+                    }
+                }
             }
-            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException ex)
             {
                 _logger.LogWarning(
                     ex,
-                    "Graphify community LLM labeling response parse failed. ErrorType: {ErrorType}, Body: {Body}",
-                    ex.GetType().Name,
-                    TrimForLog(responseBody, 1000));
-                return null;
+                    "Graphify community LLM labeling batch {Batch}/{TotalBatches} timed out after {TimeoutSeconds}s; falling back for this batch",
+                    batchNumber,
+                    batches.Count,
+                    timeoutSeconds);
             }
-
-            if (labels == null)
+            catch (Exception ex)
             {
                 _logger.LogWarning(
-                    "Graphify community LLM labeling returned invalid JSON shape. Body: {Body}",
-                    TrimForLog(responseBody, 1000));
+                    ex,
+                    "Graphify community LLM labeling batch {Batch}/{TotalBatches} failed; falling back for this batch",
+                    batchNumber,
+                    batches.Count);
             }
-
-            return labels;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+
+        if (llmLabeledCount == 0)
         {
-            _logger.LogWarning(ex, "Graphify community LLM labeling failed");
             return null;
         }
+
+        foreach (var summary in summaries)
+        {
+            mergedLabels.TryAdd(summary.Id, BuildFallbackCommunityLabel(summary));
+        }
+
+        _logger.LogInformation(
+            "Graphify community labeling summary. Total: {Total}, SelectedForLlm: {Selected}, LlmLabeled: {LlmLabeled}, FallbackLabeled: {FallbackLabeled}, Batches: {Batches}",
+            summaries.Count,
+            selectedSummaries.Count,
+            llmLabeledCount,
+            summaries.Count - llmLabeledCount,
+            batches.Count);
+
+        return mergedLabels;
     }
 
     private static string BuildCommunityLabelPrompt(IReadOnlyCollection<CommunitySummary> summaries)
@@ -557,17 +702,7 @@ Communities:
             }
         }
 
-        if (labels.Count == 0)
-        {
-            return false;
-        }
-
-        foreach (var summary in summaries)
-        {
-            labels.TryAdd(summary.Id, BuildFallbackCommunityLabel(summary));
-        }
-
-        return true;
+        return labels.Count > 0;
     }
 
     private static Dictionary<string, string> BuildFallbackCommunityLabels(
