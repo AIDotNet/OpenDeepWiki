@@ -159,17 +159,51 @@ public static class ChatAssistantEndpoints
         httpContext.Response.Headers.Connection = "keep-alive";
         httpContext.Response.Headers["X-Accel-Buffering"] = "no";
 
+        using var writeLock = new SemaphoreSlim(1, 1);
+        using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task? heartbeatTask = null;
+
+        async Task WriteAndFlushAsync(string payload, CancellationToken ct)
+        {
+            await writeLock.WaitAsync(ct);
+            try
+            {
+                await httpContext.Response.WriteAsync(payload, ct);
+                await httpContext.Response.Body.FlushAsync(ct);
+            }
+            finally
+            {
+                writeLock.Release();
+            }
+        }
+
         try
         {
             await httpContext.Response.StartAsync(cancellationToken);
-            await httpContext.Response.WriteAsync(": connected\n\n", cancellationToken);
-            await httpContext.Response.Body.FlushAsync(cancellationToken);
+            await WriteAndFlushAsync(": connected\n\n", cancellationToken);
+
+            // Send periodic SSE comments so proxies and browsers do not time out
+            // during long tool-calling or reasoning turns.
+            heartbeatTask = Task.Run(async () =>
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+                try
+                {
+                    while (await timer.WaitForNextTickAsync(heartbeatCts.Token))
+                    {
+                        await WriteAndFlushAsync(": keepalive\n\n", heartbeatCts.Token);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // Stream finished or client disconnected.
+                }
+            }, heartbeatCts.Token);
 
             await foreach (var sseEvent in chatAssistantService.StreamChatAsync(request, cancellationToken))
             {
                 var eventData = FormatSSEEvent(sseEvent);
-                await httpContext.Response.WriteAsync(eventData, cancellationToken);
-                await httpContext.Response.Body.FlushAsync(cancellationToken);
+                await WriteAndFlushAsync(eventData, cancellationToken);
             }
         }
         catch (TaskCanceledException ex) when (ex.CancellationToken != cancellationToken)
@@ -184,8 +218,7 @@ public static class ChatAssistantEndpoints
                     2000)
             };
             var eventData = FormatSSEEvent(errorEvent);
-            await httpContext.Response.WriteAsync(eventData, cancellationToken);
-            await httpContext.Response.Body.FlushAsync(cancellationToken);
+            await WriteAndFlushAsync(eventData, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -203,8 +236,7 @@ public static class ChatAssistantEndpoints
                     1000)
             };
             var eventData = FormatSSEEvent(errorEvent);
-            await httpContext.Response.WriteAsync(eventData, cancellationToken);
-            await httpContext.Response.Body.FlushAsync(cancellationToken);
+            await WriteAndFlushAsync(eventData, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -218,8 +250,22 @@ public static class ChatAssistantEndpoints
                     3000)
             };
             var eventData = FormatSSEEvent(errorEvent);
-            await httpContext.Response.WriteAsync(eventData, cancellationToken);
-            await httpContext.Response.Body.FlushAsync(cancellationToken);
+            await WriteAndFlushAsync(eventData, cancellationToken);
+        }
+        finally
+        {
+            await heartbeatCts.CancelAsync();
+            if (heartbeatTask != null)
+            {
+                try
+                {
+                    await heartbeatTask;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected when stopping heartbeat loop.
+                }
+            }
         }
     }
 
