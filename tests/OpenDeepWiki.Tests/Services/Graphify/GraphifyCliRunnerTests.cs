@@ -38,6 +38,8 @@ public class GraphifyCliRunnerTests
     echo "$arg"
   done
   echo "ENV_OPENAI_API_KEY=$OPENAI_API_KEY"
+  echo "ENV_OPENAI_BASE_URL=$OPENAI_BASE_URL"
+  echo "ENV_PYTHONHASHSEED=$PYTHONHASHSEED"
   echo "ENV_GRAPHIFY_OUT=$GRAPHIFY_OUT"
 } >> "$GRAPHIFY_CAPTURE_FILE"
 
@@ -106,6 +108,8 @@ fi
             var capture = await File.ReadAllTextAsync(captureFile);
             Assert.Contains("https://openai-compatible.example/v1", capture);
             Assert.Contains("ENV_OPENAI_API_KEY=test-openai-key", capture);
+            Assert.Contains("ENV_OPENAI_BASE_URL=https://openai-compatible.example/v1", capture);
+            Assert.Contains("ENV_PYTHONHASHSEED=0", capture);
             Assert.Contains($"ENV_GRAPHIFY_OUT={Path.Combine(result.OutputRoot, "graphify-out")}", capture);
             Assert.Contains("--backend", capture);
             Assert.Contains("openai", capture);
