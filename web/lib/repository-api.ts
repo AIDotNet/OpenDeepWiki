@@ -18,7 +18,7 @@ import type {
 } from "@/types/repository";
 import { ApiError, api, buildApiUrl } from "./api-client";
 import { cachedFetchJson } from "./ssr-cache";
-import { getServerToken } from "./auth-api";
+import { getServerToken, getToken } from "./auth-api";
 
 type RepositoryListParams = {
   page?: number;
@@ -48,7 +48,7 @@ const PROCESSING_STATUS_TTL_MS = 10_000;
  * Async because cookies() is async in Next.js 15+.
  */
 async function getSSRAuthHeaders(): Promise<HeadersInit> {
-  const token = await getServerToken();
+  const token = typeof window !== "undefined" ? getToken() : await getServerToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
