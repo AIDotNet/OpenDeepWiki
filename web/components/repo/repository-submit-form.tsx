@@ -47,7 +47,16 @@ interface RepositorySubmitFormProps {
   onSuccess?: () => void;
 }
 
-const GIT_URL_REGEX = /^(https?:\/\/|git@)[\w.-]+[/:].+?(\.git)?$/i;
+function isValidGitUrl(value: string, hasCredentials = false): boolean {
+  if (!/^https?:\/\/[^/]/i.test(value) || /[?#\s\\]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password && url.pathname !== "/" &&
+      (!hasCredentials || url.protocol === "https:");
+  } catch {
+    return false;
+  }
+}
 
 const SUPPORTED_LANGUAGES = wikiLanguageCodes;
 
@@ -78,17 +87,9 @@ const SOURCE_OPTIONS: Array<{
 ];
 
 function parseGitUrl(url: string): { orgName: string; repoName: string } | null {
-  const httpsMatch = url.match(/https?:\/\/[^/]+\/(.+?)\/([^/]+?)(?:\.git)?$/i);
-  if (httpsMatch) {
-    return { orgName: httpsMatch[1], repoName: httpsMatch[2] };
-  }
-
-  const sshMatch = url.match(/git@[^:]+:(.+?)\/([^/]+?)(?:\.git)?$/i);
-  if (sshMatch) {
-    return { orgName: sshMatch[1], repoName: sshMatch[2] };
-  }
-
-  return null;
+  if (!isValidGitUrl(url)) return null;
+  const match = url.match(/^https?:\/\/[^/]+\/(.+?)\/([^/]+?)(?:\.git)?\/?$/i);
+  return match ? { orgName: match[1], repoName: match[2] } : null;
 }
 
 export function RepositorySubmitForm({ onSuccess }: RepositorySubmitFormProps) {
@@ -144,7 +145,7 @@ export function RepositorySubmitForm({ onSuccess }: RepositorySubmitFormProps) {
   }, [resetGitBranchState]);
 
   const fetchBranchesDebounced = useCallback(async (url: string) => {
-    if (!url.trim() || !GIT_URL_REGEX.test(url.trim())) {
+    if (!isValidGitUrl(url.trim())) {
       resetGitBranchState();
       return;
     }
@@ -174,7 +175,7 @@ export function RepositorySubmitForm({ onSuccess }: RepositorySubmitFormProps) {
       }
 
       const parsed = parseGitUrl(url.trim());
-      if (parsed) {
+      if (parsed && new URL(url.trim()).hostname === "github.com") {
         try {
           const repoCheck = await checkGitHubRepo(parsed.orgName, parsed.repoName);
           if (repoCheck.exists && repoCheck.isPrivate) {
@@ -193,37 +194,34 @@ export function RepositorySubmitForm({ onSuccess }: RepositorySubmitFormProps) {
     }
   }, [resetGitBranchState]);
 
-  useEffect(() => {
-    if (sourceType !== "Git") {
+  const fillGitNames = (value: string) => {
+    const parsed = parseGitUrl(value.trim());
+    if (!parsed) return;
+    setOrgName((current) => current.trim() || parsed.orgName);
+    setRepoName((current) => current.trim() || parsed.repoName);
+  };
+
+  const handleSourceTypeChange = (next: RepositorySourceType) => {
+    if (next === sourceType) return;
+    setSourceType(next);
+    if (next === "Git") {
+      fillGitNames(gitUrl);
+    } else {
       resetGitBranchState();
       setAuthAccount("");
       setAuthPassword("");
       setIsPublic(false);
-      return;
     }
+  };
 
+  useEffect(() => {
+    if (sourceType !== "Git") return;
     const timer = setTimeout(() => {
-      if (gitUrl.trim() && GIT_URL_REGEX.test(gitUrl.trim())) {
-        fetchBranchesDebounced(gitUrl);
-      }
+      fetchBranchesDebounced(gitUrl);
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [sourceType, gitUrl, fetchBranchesDebounced, resetGitBranchState]);
-
-  useEffect(() => {
-    if (sourceType !== "Git") {
-      return;
-    }
-
-    const parsed = parseGitUrl(gitUrl.trim());
-    if (!parsed) {
-      return;
-    }
-
-    setOrgName((current) => current.trim() || parsed.orgName);
-    setRepoName((current) => current.trim() || parsed.repoName);
-  }, [gitUrl, sourceType]);
+  }, [sourceType, gitUrl, fetchBranchesDebounced]);
 
   const filteredBranches = branches.filter((branch) =>
     branch.name.toLowerCase().includes(branchSearch.toLowerCase())
@@ -238,7 +236,7 @@ export function RepositorySubmitForm({ onSuccess }: RepositorySubmitFormProps) {
     if (sourceType === "Git") {
       if (!gitUrl.trim()) {
         newErrors.gitUrl = t("home.repository.gitUrlRequired");
-      } else if (!GIT_URL_REGEX.test(gitUrl.trim())) {
+      } else if (!isValidGitUrl(gitUrl.trim(), !!(authAccount.trim() || authPassword.trim()))) {
         newErrors.gitUrl = t("home.repository.gitUrlInvalid");
       }
     }
@@ -373,7 +371,7 @@ export function RepositorySubmitForm({ onSuccess }: RepositorySubmitFormProps) {
                     ? "border-teal-500 bg-teal-500/10 shadow-sm"
                     : "border-border bg-secondary/40 hover:bg-secondary/70"
                 )}
-                onClick={() => setSourceType(option.value)}
+                onClick={() => handleSourceTypeChange(option.value)}
               >
                 <div className="flex items-center gap-2 text-sm font-medium">
                   <Icon className="h-4 w-4" />
@@ -396,7 +394,10 @@ export function RepositorySubmitForm({ onSuccess }: RepositorySubmitFormProps) {
           </label>
           <Input
             value={gitUrl}
-            onChange={(event) => setGitUrl(event.target.value)}
+            onChange={(event) => {
+              setGitUrl(event.target.value);
+              fillGitNames(event.target.value);
+            }}
             placeholder={t("home.repository.gitUrlPlaceholder")}
             aria-invalid={!!errors.gitUrl}
             className="h-11 border-transparent bg-secondary/50 transition-colors focus:border-primary/50"
@@ -563,7 +564,7 @@ export function RepositorySubmitForm({ onSuccess }: RepositorySubmitFormProps) {
           />
         )}
 
-        {sourceType === "Git" && !isSupported && gitUrl && GIT_URL_REGEX.test(gitUrl) && (
+        {sourceType === "Git" && !isSupported && gitUrl && isValidGitUrl(gitUrl) && (
           <p className="text-xs text-muted-foreground">{t("home.repository.branchNotSupported")}</p>
         )}
         {errors.branchName && <p className="text-sm text-destructive">{errors.branchName}</p>}

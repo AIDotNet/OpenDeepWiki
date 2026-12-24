@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Common Commands
 
-### Backend (.NET 10)
+### Backend (.NET 11)
 - Build solution: `dotnet build OpenDeepWiki.sln`
 - Run tests: `dotnet test tests/OpenDeepWiki.Tests/OpenDeepWiki.Tests.csproj`
 - Run API: `dotnet run --project src/OpenDeepWiki/OpenDeepWiki.csproj`

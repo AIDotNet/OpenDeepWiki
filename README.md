@@ -25,7 +25,7 @@ Enterprise support and pricing: [docs.opendeep.wiki/pricing](https://docs.opende
 
 | Layer | Current implementation |
 | --- | --- |
-| Backend | ASP.NET Core on .NET 10, MiniApis, background workers |
+| Backend | ASP.NET Core on .NET 11, MiniApis, background workers |
 | AI orchestration | `Microsoft.Agents.AI`, prompt assets under `src/OpenDeepWiki/prompts`, provider/model binding from settings |
 | Frontend | Next.js 16, React 19, App Router |
 | Database | SQLite or PostgreSQL |
@@ -80,6 +80,10 @@ Notes:
 - `CHAT_*`, `WIKI_CATALOG_*`, and `WIKI_CONTENT_*` can point to the same provider.
 - Translation is optional. If `WIKI_TRANSLATION_*` is not set, translation falls back to the content-generation provider/model.
 - `compose.yaml` uses `Database__Type=sqlite` and `ConnectionStrings__Default=Data Source=/data/opendeepwiki.db` by default.
+
+**Git imports:** Use a direct HTTP(S) smart Git URL. The backend connects to public addresses by default, without redirects or a proxy. Credentials require HTTPS and a certificate trusted by the backend. Use the ZIP or local directory import for local sources.
+
+For a trusted private Git server, add `RepositoryAnalyzer__AllowedPrivateGitOrigins__0=https://git.example.org:8443` to the backend service's `environment` in Compose. Specify the exact origin (no path or trailing slash); use `__1` for a second server. This allows private IPv4 and IPv6 ULA addresses, not loopback or link-local addresses.
 
 ### 3. Start the stack
 

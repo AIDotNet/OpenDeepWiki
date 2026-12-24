@@ -6,9 +6,9 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build",
-            "program": "${workspaceFolder}/src/KoalaWiki/bin/Debug/net9.0/KoalaWiki.dll",
+            "program": "${workspaceFolder}/src/OpenDeepWiki/bin/Debug/net11.0/OpenDeepWiki.dll",
             "args": [],
-            "cwd": "${workspaceFolder}/src/KoalaWiki",
+            "cwd": "${workspaceFolder}/src/OpenDeepWiki",
             "stopAtEntry": false,
             "serverReadyAction": {
                 "action": "openExternally",
@@ -22,7 +22,7 @@
             },
             "justMyCode": false,
             "symbolOptions": {
-                "searchPaths": ["${workspaceFolder}/src/KoalaWiki/bin/Debug/net9.0"],
+                "searchPaths": ["${workspaceFolder}/src/OpenDeepWiki/bin/Debug/net11.0"],
                 "moduleFilter": {
                     "mode": "loadAllButExcluded",
                     "excludedModules": []

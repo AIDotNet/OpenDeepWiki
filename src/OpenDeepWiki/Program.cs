@@ -157,6 +157,7 @@ try
                 options.RepositoriesDirectory = repoDir;
             }
         });
+    builder.Services.AddSingleton<GitUrlPolicy>();
     builder.Services.AddScoped<IRepositoryAnalyzer, RepositoryAnalyzer>();
     builder.Services.AddScoped<IRepositoryFullRegenerationCleaner, RepositoryFullRegenerationCleaner>();
     builder.Services.AddScoped<IBranchFullGenerationCleaner, BranchFullGenerationCleaner>();

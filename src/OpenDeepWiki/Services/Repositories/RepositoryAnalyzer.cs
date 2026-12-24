@@ -37,6 +37,11 @@ public class RepositoryAnalyzerOptions
     public int RetryDelayMs { get; set; } = 1000;
 
     /// <summary>
+    /// Exact HTTP(S) origins permitted to resolve to private addresses, e.g. https://git.example.org:8443.
+    /// </summary>
+    public string[] AllowedPrivateGitOrigins { get; set; } = [];
+
+    /// <summary>
     /// Local directory roots allowed for import.
     /// </summary>
     public string[] AllowedLocalPathRoots { get; set; } = [];
@@ -54,13 +59,16 @@ public class RepositoryAnalyzerOptions
 public class RepositoryAnalyzer : IRepositoryAnalyzer
 {
     private readonly RepositoryAnalyzerOptions _options;
+    private readonly GitUrlPolicy _gitUrlPolicy;
     private readonly ILogger<RepositoryAnalyzer> _logger;
 
     public RepositoryAnalyzer(
         IOptions<RepositoryAnalyzerOptions> options,
-        ILogger<RepositoryAnalyzer> logger)
+        ILogger<RepositoryAnalyzer> logger,
+        GitUrlPolicy gitUrlPolicy)
     {
         _options = options.Value;
+        _gitUrlPolicy = gitUrlPolicy;
         _logger = logger;
 
         _logger.LogDebug(
@@ -130,7 +138,7 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
             return null;
         }
 
-        var credentials = BuildCredentials(repository);
+        using var session = await OpenGitSessionAsync(repository, cancellationToken);
         var branchRefName = $"refs/heads/{branchName}";
 
         _logger.LogDebug(
@@ -141,9 +149,7 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var references = credentials == null
-                ? GitRepository.ListRemoteReferences(sourceInfo.Location)
-                : GitRepository.ListRemoteReferences(sourceInfo.Location, (_, _, _) => credentials);
+            var references = GitRepository.ListRemoteReferences(session.Url);
 
             var branchReference = references.FirstOrDefault(reference =>
                 string.Equals(reference.CanonicalName, branchRefName, StringComparison.Ordinal));
@@ -161,6 +167,10 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
     {
         var stopwatch = Stopwatch.StartNew();
         var sourceInfo = RepositorySource.Parse(repository.GitUrl);
+        // 后台任务可能处理升级前的记录，且提交时的 DNS 结果不能用于后续操作。
+        using var session = sourceInfo.SourceType == RepositorySourceType.Git
+            ? await OpenGitSessionAsync(repository, cancellationToken)
+            : null;
         var workspace = new RepositoryWorkspace
         {
             Organization = repository.OrgName,
@@ -189,13 +199,8 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
             Directory.CreateDirectory(parentDir);
         }
 
-        if (workspace.SourceType == RepositorySourceType.Git)
+        if (session != null)
         {
-            // Build credentials if provided
-            var credentials = BuildCredentials(repository);
-            var hasCredentials = credentials != null;
-            _logger.LogDebug("Credentials configured: {HasCredentials}", hasCredentials);
-
             // Clone or pull the repository
             var repoExists = Directory.Exists(workspace.WorkingDirectory) &&
                              Directory.Exists(Path.Combine(workspace.WorkingDirectory, ".git"));
@@ -203,12 +208,12 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
             if (repoExists)
             {
                 _logger.LogDebug("Repository exists locally, pulling latest changes");
-                await PullRepositoryAsync(workspace, credentials, cancellationToken);
+                await PullRepositoryAsync(workspace, session, cancellationToken);
             }
             else
             {
                 _logger.LogDebug("Repository does not exist locally, cloning");
-                await CloneRepositoryAsync(workspace, credentials, cancellationToken);
+                await CloneRepositoryAsync(workspace, session.Url, cancellationToken);
             }
 
             // Get the current HEAD commit ID
@@ -469,7 +474,7 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
         {
             if (IsValidWorkspaceForSource(workspace.WorkingDirectory, localGitSource.RepositoryPath, out var workspaceReason))
             {
-                await PullRepositoryAsync(workspace, credentials: null, cancellationToken);
+                await PullRepositoryAsync(workspace, session: null, cancellationToken);
             }
             else
             {
@@ -478,7 +483,7 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
                     localGitSource.RepositoryPath, workspace.BranchName, workspace.WorkingDirectory, workspaceReason);
 
                 DeleteWorkspaceDirectoryWithinRepositoryRoot(workspace.WorkingDirectory, localGitSource.RepositoryPath);
-                await CloneRepositoryAsync(workspace, credentials: null, cancellationToken);
+                await CloneRepositoryAsync(workspace, localGitSource.RepositoryPath, cancellationToken);
             }
 
             workspace.LocalDirectoryImportModeUsed = LocalDirectoryImportMode.Copy;
@@ -1413,31 +1418,24 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
         return sanitized;
     }
 
-    /// <summary>
-    /// Builds LibGit2Sharp credentials from repository authentication info.
-    /// </summary>
-    private static Credentials? BuildCredentials(Entities.Repository repository)
+    private async Task<GitHttpTransport.Session> OpenGitSessionAsync(Entities.Repository repository, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(repository.AuthAccount) && 
-            string.IsNullOrWhiteSpace(repository.AuthPassword))
-        {
-            return null;
-        }
-
-        return new UsernamePasswordCredentials
+        var hasCredentials = !string.IsNullOrWhiteSpace(repository.AuthAccount) || !string.IsNullOrWhiteSpace(repository.AuthPassword);
+        var remote = await _gitUrlPolicy.ResolveAsync(repository.GitUrl, hasCredentials, cancellationToken);
+        var credentials = hasCredentials ? new UsernamePasswordCredentials
         {
             Username = repository.AuthAccount ?? string.Empty,
             Password = repository.AuthPassword ?? string.Empty
-        };
+        } : null;
+        return new GitHttpTransport.Session(remote.Url, remote.CreateHandler(), credentials, cancellationToken);
     }
-
 
     /// <summary>
     /// Clones a repository to the working directory.
     /// </summary>
     private async Task CloneRepositoryAsync(
         RepositoryWorkspace workspace,
-        Credentials? credentials,
+        string transportUrl,
         CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
@@ -1458,14 +1456,6 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
             RecurseSubmodules = false
         };
 
-        // 跳过 SSL 证书验证（解决 TLS 解密错误）
-        cloneOptions.FetchOptions.CertificateCheck = (_, _, _) => true;
-
-        if (credentials != null)
-        {
-            cloneOptions.FetchOptions.CredentialsProvider = (_, _, _) => credentials;
-        }
-
         var retryCount = 0;
         Exception? lastException = null;
 
@@ -1481,9 +1471,14 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
 
                 await Task.Run(() =>
                 {
-                    GitRepository.Clone(workspace.GitUrl, workspace.WorkingDirectory, cloneOptions);
-                    
+                    GitRepository.Clone(transportUrl, workspace.WorkingDirectory, cloneOptions);
+
                     using var repo = new GitRepository(workspace.WorkingDirectory);
+                    if (workspace.SourceType == RepositorySourceType.Git)
+                    {
+                        // 工作区只保留真实的来源地址，临时传输地址只在本次操作内有效。
+                        repo.Network.Remotes.Update("origin", update => update.Url = workspace.GitUrl);
+                    }
                     CheckoutRemoteBranchHard(repo, workspace.BranchName);
                 }, cancellationToken);
 
@@ -1530,7 +1525,7 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
     /// </summary>
     private async Task PullRepositoryAsync(
         RepositoryWorkspace workspace,
-        Credentials? credentials,
+        GitHttpTransport.Session? session,
         CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
@@ -1555,21 +1550,22 @@ public class RepositoryAnalyzer : IRepositoryAnalyzer
                 {
                     using var repo = new GitRepository(workspace.WorkingDirectory);
 
-                    // Fetch from remote
                     var remote = repo.Network.Remotes["origin"];
-                    var refSpecs = remote.FetchRefSpecs.Select(x => x.Specification);
-
-                    var fetchOptions = new FetchOptions();
-                    // 跳过 SSL 证书验证（解决 TLS 解密错误）
-                    fetchOptions.CertificateCheck = (_, _, _) => true;
-                    
-                    if (credentials != null)
+                    if (remote == null || (workspace.SourceType == RepositorySourceType.Git && remote.Url != workspace.GitUrl))
                     {
-                        fetchOptions.CredentialsProvider = (_, _, _) => credentials;
+                        throw new InvalidOperationException("工作区 Git 来源与原仓库不一致");
                     }
 
-                    _logger.LogDebug("Fetching from remote 'origin'");
-                    Commands.Fetch(repo, remote.Name, refSpecs, fetchOptions, null);
+                    // 使用已校验的传输地址，不能让工作区的 origin 决定网络请求的目标。
+                    var refSpecs = remote.FetchRefSpecs.Select(x => x.Specification);
+                    if (session != null)
+                    {
+                        session.Fetch(repo, refSpecs);
+                    }
+                    else
+                    {
+                        Commands.Fetch(repo, remote.Name, refSpecs, new FetchOptions(), null);
+                    }
 
                     CheckoutRemoteBranchHard(repo, workspace.BranchName);
                 }, cancellationToken);

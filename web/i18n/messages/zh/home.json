@@ -100,7 +100,7 @@
     "gitUrl": "Git 地址",
     "gitUrlPlaceholder": "https://github.com/owner/repo.git",
     "gitUrlRequired": "Git 地址不能为空",
-    "gitUrlInvalid": "请输入有效的 Git 地址",
+    "gitUrlInvalid": "请输入不含凭据、查询参数或片段的 HTTP(S) Git 地址。使用账号或令牌时必须使用 HTTPS。",
     "orgName": "组织/命名空间",
     "orgNamePlaceholder": "例如：openai 或 team/backend",
     "orgNameRequired": "组织/命名空间不能为空",

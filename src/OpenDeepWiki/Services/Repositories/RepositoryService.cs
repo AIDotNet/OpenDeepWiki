@@ -21,12 +21,15 @@ public class RepositoryService(
     IRepositoryFullRegenerationCleaner fullRegenerationCleaner,
     IRepositoryGenerationLockService generationLockService,
     ICache cache,
-    IOptions<RepositoryAnalyzerOptions> repositoryOptions)
+    IOptions<RepositoryAnalyzerOptions> repositoryOptions,
+    GitUrlPolicy gitUrlPolicy)
 {
     [HttpPost("/submit")]
     public async Task<Repository> SubmitAsync([FromBody] RepositorySubmitRequest request)
     {
         var currentUserId = GetCurrentUserId();
+        var hasCredentials = !string.IsNullOrWhiteSpace(request.AuthAccount) || !string.IsNullOrWhiteSpace(request.AuthPassword);
+        await gitUrlPolicy.ResolveAsync(request.GitUrl, hasCredentials);
 
         var branchName = NormalizeBranchName(request.BranchName);
 
@@ -58,7 +61,7 @@ public class RepositoryService(
                 request.LanguageCode);
         }
 
-        if (!request.IsPublic && string.IsNullOrWhiteSpace(request.AuthAccount) && string.IsNullOrWhiteSpace(request.AuthPassword))
+        if (!request.IsPublic && !hasCredentials)
         {
             throw new InvalidOperationException("仓库凭据为空时不允许设置为私有");
         }

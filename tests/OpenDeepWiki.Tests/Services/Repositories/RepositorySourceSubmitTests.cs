@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -123,6 +124,35 @@ public class RepositorySourceSubmitTests
         var branch = await context.RepositoryBranches.SingleAsync(b => b.RepositoryId == repository.Id);
         Assert.Equal("main", branch.BranchName);
         Assert.True(repository.GenerateSkill);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/local/repo")]
+    [InlineData("file:///local/repo")]
+    [InlineData("archive::invalid")]
+    [InlineData("local::invalid")]
+    [InlineData("ssh://git.example.org/demo/repo.git")]
+    [InlineData("git://git.example.org/demo/repo.git")]
+    [InlineData("git@git.example.org:demo/repo.git")]
+    [InlineData("https://user@git.example.org/demo/repo.git")]
+    [InlineData("https://git.example.org/demo/repo.git?query")]
+    [InlineData("https://git.example.org/demo/repo.git#fragment")]
+    [InlineData("http://localhost/demo/repo.git")]
+    [InlineData("http://127.0.0.1/demo/repo.git")]
+    [InlineData("https://[::1]/demo/repo.git")]
+    [InlineData("https://192.168.1.2/demo/repo.git")]
+    public async Task SubmitAsync_RejectsInvalidRemoteBeforeSaveOrPlatformLookup(string gitUrl)
+    {
+        using var context = CreateContext();
+        var platform = new Mock<IGitPlatformService>(MockBehavior.Strict);
+        var service = CreateService(context, new RepositoryAnalyzerOptions(), gitPlatformService: platform.Object);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SubmitAsync(new RepositorySubmitRequest
+        {
+            GitUrl = gitUrl, OrgName = "demo", RepoName = "repo", BranchName = "main", LanguageCode = "en"
+        }));
+        platform.VerifyNoOtherCalls();
+        Assert.Empty(context.Repositories);
     }
 
     [Fact]
@@ -982,7 +1012,8 @@ public class RepositorySourceSubmitTests
             new RepositoryFullRegenerationCleaner(),
             new RepositoryGenerationLockService(context),
             new MemoryCacheAdapter(new MemoryCache(new MemoryCacheOptions())),
-            Options.Create(analyzerOptions));
+            Options.Create(analyzerOptions),
+            new GitUrlPolicy(analyzerOptions, (_, _) => Task.FromResult<IPAddress[]>([IPAddress.Parse("93.184.216.34")])));
     }
 
     private static async Task<RegenerateResponse> RegenerateAsync(
