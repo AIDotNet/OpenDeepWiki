@@ -806,7 +806,7 @@ public class AdminToolsService : IAdminToolsService
                 {
                     model = modelId,
                     input = "ping",
-                    max_output_tokens = 1,
+                    max_output_tokens = 16,
                     stream = false
                 }),
             AiRequestType.Anthropic => CreateJsonRequest(

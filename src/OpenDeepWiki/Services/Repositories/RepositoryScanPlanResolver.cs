@@ -13,10 +13,10 @@ public sealed class RepositoryScanPlanResolver(IOptionsMonitor<WikiGeneratorOpti
     : IRepositoryScanPlanResolver
 {
     private const int MinDirectoryDepth = 2;
-    private const int MaxDirectoryDepth = 4;
-    private const int MaxTreeNodeBudget = 1500;
-    private const int MaxFilesPerDirectoryBudget = 30;
-    private const int MaxTotalFileBudget = 800;
+    private const int MaxDirectoryDepth = 10;
+    private const int MaxTreeNodeBudget = 10000;
+    private const int MaxFilesPerDirectoryBudget = 200;
+    private const int MaxTotalFileBudget = 5000;
 
     public ResolvedRepositoryScanPlan Resolve(Repository repository)
     {
