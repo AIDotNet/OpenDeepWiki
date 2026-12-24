@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import http from 'node:http';
+import https from 'node:https';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 600;
 
 // 缓存环境变量和上次加载时间
 let cachedApiUrl: string | null = null;
@@ -87,6 +92,117 @@ function logError(message: string): void {
   process.stderr.write(message + '\n');
 }
 
+async function proxyStreamingRequest(
+  request: NextRequest,
+  targetUrl: string,
+  requestId: string,
+  startTime: number
+): Promise<NextResponse> {
+  const url = new URL(targetUrl);
+  const client = url.protocol === 'https:' ? https : http;
+
+  const headers: Record<string, string> = {};
+  request.headers.forEach((value, key) => {
+    const lowerKey = key.toLowerCase();
+    if (!['host', 'connection', 'content-length'].includes(lowerKey)) {
+      headers[key] = value;
+    }
+  });
+
+  const hasBody = !['GET', 'HEAD'].includes(request.method.toUpperCase());
+  const bodyBuffer = hasBody ? Buffer.from(await request.arrayBuffer()) : undefined;
+  if (bodyBuffer) {
+    headers['content-length'] = String(bodyBuffer.byteLength);
+  }
+
+  return await new Promise<NextResponse>((resolve, reject) => {
+    let settled = false;
+
+    const proxyReq = client.request(
+      url,
+      {
+        method: request.method,
+        headers,
+        timeout: 0,
+      },
+      (proxyRes) => {
+        log(`[${formatTimestamp()}] [${requestId}] ✅ 后端流式响应: ${proxyRes.statusCode ?? 200} ${proxyRes.statusMessage ?? ''} [${formatDuration(startTime)}]`);
+
+        const responseHeaders = new Headers();
+        Object.entries(proxyRes.headers).forEach(([key, value]) => {
+          const lowerKey = key.toLowerCase();
+          if (value === undefined || ['content-encoding', 'transfer-encoding'].includes(lowerKey)) {
+            return;
+          }
+          if (Array.isArray(value)) {
+            value.forEach((v) => responseHeaders.append(key, v));
+          } else {
+            responseHeaders.set(key, value);
+          }
+        });
+
+        responseHeaders.set('Cache-Control', 'no-cache');
+        responseHeaders.set('X-Accel-Buffering', 'no');
+        responseHeaders.set('X-Proxy-Request-Id', requestId);
+        responseHeaders.set('X-Proxy-Duration', formatDuration(startTime));
+
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            proxyRes.on('data', (chunk: Buffer) => {
+              try {
+                controller.enqueue(new Uint8Array(chunk));
+              } catch {
+                proxyRes.destroy();
+                proxyReq.destroy();
+              }
+            });
+            proxyRes.on('end', () => {
+              try {
+                controller.close();
+              } catch {
+                // Stream already closed or cancelled.
+              }
+            });
+            proxyRes.on('error', (err) => {
+              try {
+                controller.error(err);
+              } catch {
+                // Stream already closed or cancelled.
+              }
+            });
+          },
+          cancel() {
+            proxyRes.destroy();
+            proxyReq.destroy();
+          },
+        });
+
+        settled = true;
+        resolve(
+          new NextResponse(stream, {
+            status: proxyRes.statusCode ?? 200,
+            statusText: proxyRes.statusMessage ?? '',
+            headers: responseHeaders,
+          })
+        );
+      }
+    );
+
+    proxyReq.setTimeout(0);
+    proxyReq.on('error', (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+
+    if (bodyBuffer) {
+      proxyReq.write(bodyBuffer);
+    }
+    proxyReq.end();
+  });
+}
+
 async function proxyRequest(request: NextRequest) {
   const requestId = generateRequestId();
   const startTime = Date.now();
@@ -113,7 +229,16 @@ async function proxyRequest(request: NextRequest) {
   const targetUrl = `${apiUrl}${pathname}${searchParams}`;
   log(`[${formatTimestamp()}] [${requestId}] 🎯 转发目标: ${targetUrl}`);
 
+  const isStreamingRequest =
+    pathname.endsWith('/stream') ||
+    (request.headers.get('accept')?.includes('text/event-stream') ?? false);
+
   try {
+    if (isStreamingRequest) {
+      log(`[${formatTimestamp()}] [${requestId}] 🚀 开始流式转发请求...`);
+      return await proxyStreamingRequest(request, targetUrl, requestId, startTime);
+    }
+
     // 构建转发请求的 headers
     const headers = new Headers();
     request.headers.forEach((value, key) => {

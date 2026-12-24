@@ -13,6 +13,7 @@ using OpenDeepWiki.Chat.Exceptions;
 using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Entities;
 using OpenDeepWiki.Services.AI;
+using OpenDeepWiki.Services.Graphify;
 using OpenDeepWiki.Services.Repositories;
 using OpenDeepWiki.Services.Wiki;
 using GitRepository = LibGit2Sharp.Repository;
@@ -192,6 +193,7 @@ public class ChatAssistantService : IChatAssistantService
     private readonly IMcpToolConverter _mcpToolConverter;
     private readonly ISkillToolConverter _skillToolConverter;
     private readonly RepositoryAnalyzerOptions _repoOptions;
+    private readonly GraphifyOptions _graphifyOptions;
     private readonly IChatLogService _chatLogService;
     private readonly ILogger<ChatAssistantService> _logger;
 
@@ -204,7 +206,8 @@ public class ChatAssistantService : IChatAssistantService
         ISkillToolConverter skillToolConverter,
         IOptions<RepositoryAnalyzerOptions> repoOptions,
         IChatLogService chatLogService,
-        ILogger<ChatAssistantService> logger)
+        ILogger<ChatAssistantService> logger,
+        IOptions<GraphifyOptions>? graphifyOptions = null)
     {
         _context = context;
         _contextFactory = contextFactory;
@@ -213,6 +216,7 @@ public class ChatAssistantService : IChatAssistantService
         _mcpToolConverter = mcpToolConverter;
         _skillToolConverter = skillToolConverter;
         _repoOptions = repoOptions.Value;
+        _graphifyOptions = graphifyOptions?.Value ?? new GraphifyOptions();
         _chatLogService = chatLogService;
         _logger = logger;
     }
@@ -502,6 +506,17 @@ public class ChatAssistantService : IChatAssistantService
             cancellationToken);
         tools.Add(chatDocReaderTool.GetTool());
 
+        // Add built-in read-only Graphify query tools when a completed graph exists for this branch.
+        var graphifyTool = await TryCreateGraphifyQueryToolAsync(
+            request.Context.Owner,
+            request.Context.Repo,
+            request.Context.Branch,
+            cancellationToken);
+        if (graphifyTool != null)
+        {
+            tools.AddRange(graphifyTool.GetTools());
+        }
+
         // Add MCP tools
         if (config.EnabledMcpIds.Count > 0)
         {
@@ -520,7 +535,7 @@ public class ChatAssistantService : IChatAssistantService
 
 
         // Build system prompt
-        var systemPrompt = BuildSystemPrompt(request.Context, gitTool != null);
+        var systemPrompt = BuildSystemPrompt(request.Context, gitTool != null, graphifyTool != null);
 
         // Create agent
         var agentOptions = new ChatClientAgentOptions
@@ -570,6 +585,7 @@ public class ChatAssistantService : IChatAssistantService
         var toolInputJson = new System.Text.StringBuilder();
 
         var openAiToolCalls = new Dictionary<int, (string Id, string Name, System.Text.StringBuilder Args)>();
+        var emittedToolCallIds = new HashSet<string>(StringComparer.Ordinal);
 
         var thread = await agent.CreateSessionAsync(cancellationToken);
 
@@ -586,6 +602,60 @@ public class ChatAssistantService : IChatAssistantService
                     Data = update.Text
                 };
             }
+
+            // Emit unified tool call/result events (covers OpenAI Responses API and other providers).
+            if (update.Contents != null)
+            {
+                foreach (var content in update.Contents)
+                {
+                    if (content is FunctionCallContent functionCall &&
+                        !string.IsNullOrWhiteSpace(functionCall.Name))
+                    {
+                        var callId = string.IsNullOrWhiteSpace(functionCall.CallId)
+                            ? Guid.NewGuid().ToString()
+                            : functionCall.CallId;
+                        if (emittedToolCallIds.Add(callId))
+                        {
+                            Dictionary<string, object>? arguments = null;
+                            if (functionCall.Arguments != null && functionCall.Arguments.Count > 0)
+                            {
+                                arguments = new Dictionary<string, object>(StringComparer.Ordinal);
+                                foreach (var kvp in functionCall.Arguments)
+                                {
+                                    if (kvp.Value != null)
+                                    {
+                                        arguments[kvp.Key] = kvp.Value;
+                                    }
+                                }
+                            }
+
+                            yield return new SSEEvent
+                            {
+                                Type = SSEEventType.ToolCall,
+                                Data = new ToolCallDto
+                                {
+                                    Id = callId,
+                                    Name = functionCall.Name,
+                                    Arguments = arguments
+                                }
+                            };
+                        }
+                    }
+                    else if (content is FunctionResultContent functionResult)
+                    {
+                        yield return new SSEEvent
+                        {
+                            Type = SSEEventType.ToolResult,
+                            Data = new ToolResultDto
+                            {
+                                ToolCallId = functionResult.CallId ?? string.Empty,
+                                Result = FormatToolResult(functionResult.Result),
+                                IsError = functionResult.Exception != null
+                            }
+                        };
+                    }
+                }
+            }
             
             // handle tool results
             if (update.RawRepresentation is OpenAI.Chat.StreamingChatCompletionUpdate chatCompletionUpdate &&
@@ -600,8 +670,9 @@ public class ChatAssistantService : IChatAssistantService
                     {
                         var toolId = toolCall.ToolCallId ?? Guid.NewGuid().ToString();
                         openAiToolCalls[index] = (toolId, toolCall.FunctionName, new System.Text.StringBuilder());
+                        emittedToolCallIds.Add(toolId);
 
-                       // send initial tool call event with empty arguments
+                        // send initial tool call event with empty arguments
                         yield return new SSEEvent
                         {
                             Type = SSEEventType.ToolCall,
@@ -708,6 +779,7 @@ public class ChatAssistantService : IChatAssistantService
                                     ? nameElement.GetString() ?? ""
                                     : "";
                                 toolInputJson.Clear();
+                                emittedToolCallIds.Add(currentToolId);
 
                                 // send initial tool call event with empty arguments
                                 yield return new SSEEvent
@@ -890,6 +962,83 @@ public class ChatAssistantService : IChatAssistantService
         return repositoryIds.Count == 1 ? repositoryIds[0] : null;
     }
 
+    private async Task<GraphifyQueryTool?> TryCreateGraphifyQueryToolAsync(
+        string owner,
+        string repo,
+        string branchName,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(repo) || string.IsNullOrWhiteSpace(branchName))
+        {
+            return null;
+        }
+
+        try
+        {
+            var artifact = await (
+                from g in _context.GraphifyArtifacts
+                join b in _context.RepositoryBranches on g.RepositoryBranchId equals b.Id
+                join r in _context.Repositories on g.RepositoryId equals r.Id
+                where !g.IsDeleted &&
+                      !b.IsDeleted &&
+                      !r.IsDeleted &&
+                      g.Status == GraphifyArtifactStatus.Completed &&
+                      r.OrgName == owner &&
+                      r.RepoName == repo &&
+                      b.BranchName == branchName
+                orderby g.CompletedAt descending, g.UpdatedAt descending
+                select g)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (artifact == null ||
+                string.IsNullOrWhiteSpace(artifact.GraphJsonPath) ||
+                !File.Exists(artifact.GraphJsonPath))
+            {
+                return null;
+            }
+
+            var tool = new GraphifyQueryTool(
+                artifact.GraphJsonPath,
+                artifact.ReportPath,
+                _graphifyOptions.Command);
+            _logger.LogInformation(
+                "GraphifyQueryTool initialized for {Owner}/{Repo}@{Branch} with graph {GraphPath}",
+                owner,
+                repo,
+                branchName,
+                artifact.GraphJsonPath);
+            return tool;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to initialize GraphifyQueryTool for {Owner}/{Repo}@{Branch}",
+                owner,
+                repo,
+                branchName);
+            return null;
+        }
+    }
+
+    private static string FormatToolResult(object? result)
+    {
+        if (result == null)
+        {
+            return string.Empty;
+        }
+
+        var text = result switch
+        {
+            string s => s,
+            JsonElement je => je.GetRawText(),
+            _ => JsonSerializer.Serialize(result)
+        };
+
+        const int maxLength = 4000;
+        return text.Length <= maxLength ? text : text[..maxLength] + "... (truncated)";
+    }
+
     private static string? BuildRepositoryLabel(string? owner, string? repo)
     {
         return string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(repo)
@@ -960,7 +1109,7 @@ public class ChatAssistantService : IChatAssistantService
     /// Builds the system prompt with document context.
     /// Uses XML-like tags for clear section boundaries.
     /// </summary>
-    private static string BuildSystemPrompt(DocContextDto context, bool hasCodeAccess)
+    private static string BuildSystemPrompt(DocContextDto context, bool hasCodeAccess, bool hasGraphifyAccess = false)
     {
         var responseLanguage = WikiLanguageNames.GetEnglishName(context.UserLanguage);
 
@@ -988,6 +1137,13 @@ public class ChatAssistantService : IChatAssistantService
             sb.AppendLine("- ReadFile: Read source code files with line numbers");
             sb.AppendLine("- ListFiles: Discover project structure and files");
             sb.AppendLine("- Grep: Search for patterns across the codebase");
+        }
+        if (hasGraphifyAccess)
+        {
+            sb.AppendLine("- ReadGraphReport: Read top-level Graphify architectural communities and hub nodes");
+            sb.AppendLine("- QueryGraph: Search the Graphify code knowledge graph (use English code keywords like 'SafetyEvaluation' or 'OrderService')");
+            sb.AppendLine("- ExplainGraphNode: Inspect a symbol's relationships and neighboring nodes in the code graph");
+            sb.AppendLine("- FindGraphPath: Find the shortest call/relationship path between two symbols");
         }
         sb.AppendLine();
         sb.AppendLine("Use these tools proactively to gather context before answering.");
@@ -1046,6 +1202,11 @@ public class ChatAssistantService : IChatAssistantService
         sb.AppendLine("PHASE 2: GATHER (MANDATORY for technical questions)");
         sb.AppendLine("- Use ReadDoc to fetch relevant documentation content");
         sb.AppendLine("- ALWAYS check the 'sourceFiles' field in ReadDoc response");
+        if (hasGraphifyAccess)
+        {
+            sb.AppendLine("- For architecture, cross-module flow, or symbol-location questions, consult ReadGraphReport or QueryGraph (using English code identifiers) alongside ReadDoc BEFORE running broad Grep searches.");
+            sb.AppendLine("- Use ExplainGraphNode or FindGraphPath to trace relationships quickly, then open only the targeted source files.");
+        }
         if (hasCodeAccess)
         {
             sb.AppendLine("- If documentation is unclear or lacks detail:");
