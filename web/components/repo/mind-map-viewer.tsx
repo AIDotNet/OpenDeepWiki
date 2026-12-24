@@ -262,7 +262,7 @@ function calculateLayout(
 
   // 定位中心节点
   centerNode.x = 0;
-  centerNode.y = 0;
+  centerNode.y = -CENTER_HEIGHT / 2;
 
   // 定位左边节点
   if (leftLayoutNodes.length > 0) {
@@ -479,6 +479,12 @@ export function MindMapViewer({ content, owner, repo, branch = "main", gitUrl }:
   const repoName = `${owner}/${repo}`;
   const treeNodes = useMemo(() => parseMindMapContent(content), [content]);
   const isDark = resolvedTheme === "dark";
+  const layout = useMemo(
+    () => calculateLayout(treeNodes, repoName, isDark),
+    [treeNodes, repoName, isDark]
+  );
+  const minScale = 0.3;
+  const maxScale = Math.max(3, 2 / Math.max(baseScale, 0.1));
 
   useEffect(() => {
     setMounted(true);
@@ -493,54 +499,78 @@ export function MindMapViewer({ content, owner, repo, branch = "main", gitUrl }:
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
         const delta = e.deltaY > 0 ? -0.1 : 0.1;
-        setScale(s => Math.min(Math.max(s + delta, 0.3), 3));
+        setScale(s => Math.min(Math.max(s + delta, minScale), maxScale));
       }
     };
 
     container.addEventListener("wheel", handleWheel, { passive: false });
     return () => container.removeEventListener("wheel", handleWheel);
-  }, [mounted, viewMode]);
+  }, [mounted, viewMode, minScale, maxScale]);
+
+  // 根据容器实际尺寸计算自适应缩放
+  useEffect(() => {
+    if (!mounted || viewMode !== "mindmap" || !containerRef.current) return;
+
+    const container = containerRef.current;
+    const updateFitScale = () => {
+      const containerWidth = container.clientWidth - 32;
+      const containerHeight = container.clientHeight - 32;
+      if (
+        containerWidth <= 0 ||
+        containerHeight <= 0 ||
+        layout.width <= 0 ||
+        layout.height <= 0
+      ) {
+        return;
+      }
+
+      const fitScale = Math.min(
+        containerWidth / layout.width,
+        containerHeight / layout.height,
+        1
+      );
+      setBaseScale(fitScale);
+    };
+
+    updateFitScale();
+    const observer = new ResizeObserver(updateFitScale);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [mounted, viewMode, layout.width, layout.height]);
 
   // 绘制思维导图
   useEffect(() => {
-    if (!mounted || viewMode !== "mindmap" || !canvasRef.current || !containerRef.current) return;
+    if (!mounted || viewMode !== "mindmap" || !canvasRef.current) return;
 
     const canvas = canvasRef.current;
-    const container = containerRef.current;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const { root, width, height } = calculateLayout(treeNodes, repoName, isDark);
-    
-    // 计算自适应缩放
-    const containerWidth = container.clientWidth - 32;
-    const containerHeight = Math.min(window.innerHeight * 0.65, 550);
-    const scaleX = containerWidth / width;
-    const scaleY = containerHeight / height;
-    const fitScale = Math.min(scaleX, scaleY, 1);
-    
-    setBaseScale(fitScale);
-
-    // 设置高清画布
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    ctx.scale(dpr, dpr);
+    canvas.width = layout.width * dpr;
+    canvas.height = layout.height * dpr;
+    canvas.style.width = `${layout.width}px`;
+    canvas.style.height = `${layout.height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // 清空并绘制背景
-    ctx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, layout.width, layout.height);
     ctx.fillStyle = isDark ? "#0f172a" : "#ffffff";
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, 0, layout.width, layout.height);
 
     // 绘制思维导图
-    drawMindMap(ctx, root, isDark);
-  }, [mounted, viewMode, treeNodes, repoName, isDark]);
+    drawMindMap(ctx, layout.root, isDark);
+  }, [mounted, viewMode, layout, isDark]);
 
   const actualScale = baseScale * scale;
-  const handleZoomIn = useCallback(() => setScale(s => Math.min(s + 0.2, 3)), []);
-  const handleZoomOut = useCallback(() => setScale(s => Math.max(s - 0.2, 0.3)), []);
+  const handleZoomIn = useCallback(
+    () => setScale(s => Math.min(s + 0.2, maxScale)),
+    [maxScale]
+  );
+  const handleZoomOut = useCallback(
+    () => setScale(s => Math.max(s - 0.2, minScale)),
+    [minScale]
+  );
   const handleResetZoom = useCallback(() => setScale(1), []);
 
   const handleDownloadPng = useCallback(() => {
@@ -578,9 +608,9 @@ export function MindMapViewer({ content, owner, repo, branch = "main", gitUrl }:
   }
 
   return (
-    <div className="space-y-4 px-4 md:px-6 lg:px-8">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 md:px-6 lg:px-8">
       {/* 工具栏 */}
-      <div className="flex items-center justify-between gap-4 p-3 bg-fd-muted/30 rounded-lg flex-wrap">
+      <div className="flex shrink-0 items-center justify-between gap-4 p-3 bg-fd-muted/30 rounded-lg flex-wrap">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setViewMode("mindmap")}
@@ -630,21 +660,36 @@ export function MindMapViewer({ content, owner, repo, branch = "main", gitUrl }:
 
       {/* 思维导图视图 */}
       {viewMode === "mindmap" && (
-        <div className="border rounded-lg overflow-hidden bg-fd-card">
-          <div ref={containerRef} className="overflow-auto flex items-center justify-center p-4 relative" style={{ minHeight: "calc(100vh - 280px)" }}>
-            <div className="transition-transform duration-200" style={{ transform: `scale(${actualScale})`, transformOrigin: "center center" }}>
-              <canvas ref={canvasRef} />
+        <div className="relative flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-lg border bg-fd-card xl:min-h-0">
+          <div ref={containerRef} className="wiki-scrollbar flex min-h-0 flex-1 overflow-auto p-4">
+            <div
+              className="m-auto shrink-0"
+              style={{
+                width: `${Math.round(layout.width * actualScale)}px`,
+                height: `${Math.round(layout.height * actualScale)}px`,
+              }}
+            >
+              <div
+                style={{
+                  width: `${layout.width}px`,
+                  height: `${layout.height}px`,
+                  transform: `scale(${actualScale})`,
+                  transformOrigin: "top left",
+                }}
+              >
+                <canvas ref={canvasRef} className="block" />
+              </div>
             </div>
-            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-xs text-fd-muted-foreground bg-fd-background/80 px-2 py-1 rounded">
-              Ctrl/Cmd + {t("mindmap.tips.scroll")}
-            </div>
+          </div>
+          <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded bg-fd-background/80 px-2 py-1 text-xs text-fd-muted-foreground">
+            Ctrl/Cmd + {t("mindmap.tips.scroll")}
           </div>
         </div>
       )}
 
       {/* 列表视图 */}
       {viewMode === "list" && (
-        <div className="border rounded-lg p-4 bg-fd-card">
+        <div className="wiki-scrollbar min-h-0 flex-1 overflow-y-auto rounded-lg border bg-fd-card p-4">
           <div className="text-sm text-fd-muted-foreground mb-4">{t("mindmap.tips.expand")} • {t("mindmap.tips.link")}</div>
           <div className="space-y-1">
             {treeNodes.map((node, index) => (
