@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.9 - 2026-12-24
+
+### Security
+- Updated `es-toolkit`, a shared dependency of Mermaid and Recharts, from 1.52.0 to 1.54.0 to address a high-severity code injection vulnerability (CVE-2026-144776).
+
 ## v2.0.8 - 2026-12-23
 
 ### Security
