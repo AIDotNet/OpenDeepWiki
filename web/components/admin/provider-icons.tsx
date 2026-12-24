@@ -15,6 +15,7 @@ const iconUrlMap: Record<string, string> = {
   requesty: "https://www.requesty.ai/favicon.ico",
   cheaperinference: "https://www.cheaperinference.com/icon.svg",
   hopscotch: "https://hopscotchlabs.ai/favicon.svg",
+  aigrow: "https://aigrow.gg/apple-touch-icon.png",
   "api-route": "https://www.api-route.com/images/logo-ginkgo.png",
 };
 

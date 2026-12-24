@@ -17,8 +17,8 @@ public class AiProviderPresetSeederTests
     {
         var catalog = new AiProviderPresetCatalog();
 
-        Assert.Equal(31, catalog.Presets.Count);
-        Assert.Equal(621, catalog.Presets.Sum(p => p.DefaultModels.Count));
+        Assert.Equal(32, catalog.Presets.Count);
+        Assert.Equal(623, catalog.Presets.Sum(p => p.DefaultModels.Count));
         Assert.Contains(catalog.Presets, p => p.BuiltinId == "routin-ai" && p.DefaultEnabled == true);
         Assert.Contains(catalog.Presets, p => p.BuiltinId == "codex-oauth" && p.AuthMode == "oauth");
         Assert.Contains(catalog.Presets.Single(p => p.BuiltinId == "openai").DefaultModels,
@@ -48,6 +48,11 @@ public class AiProviderPresetSeederTests
                  p.DefaultBaseUrl == "https://api.hopscotchlabs.ai/v1" &&
                  p.DefaultModel == "z-ai/glm-5.3" &&
                  p.DefaultModels.Any(m => m.Id == "z-ai/glm-5.3"));
+        Assert.Contains(catalog.Presets,
+            p => p.BuiltinId == "aigrow" &&
+                 p.DefaultBaseUrl == "https://aigrow.gg/v1" &&
+                 p.DefaultModel == "claude-haiku-5.5" &&
+                 p.DefaultModels.Any(m => m.Id == "claude-haiku-5.5"));
     }
 
     [Fact]
@@ -59,8 +64,8 @@ public class AiProviderPresetSeederTests
         await seeder.EnsureBuiltInProvidersAsync();
         await seeder.EnsureBuiltInProvidersAsync();
 
-        Assert.Equal(31, await context.AiProviderConfigs.CountAsync(p => !p.IsDeleted));
-        Assert.Equal(621, await context.AiModelConfigs.CountAsync(m => !m.IsDeleted));
+        Assert.Equal(32, await context.AiProviderConfigs.CountAsync(p => !p.IsDeleted));
+        Assert.Equal(623, await context.AiModelConfigs.CountAsync(m => !m.IsDeleted));
 
         var apiRoute = await context.AiProviderConfigs.SingleAsync(p => p.Name == "api-route");
         Assert.True(apiRoute.IsBuiltIn);
