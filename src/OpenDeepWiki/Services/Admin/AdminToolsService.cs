@@ -23,17 +23,20 @@ public class AdminToolsService : IAdminToolsService
     private readonly IContext _context;
     private readonly ILogger<AdminToolsService> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IAiProviderPresetCatalog _providerPresets;
     private readonly string _skillsBasePath;
 
     public AdminToolsService(
         IContext context,
         ILogger<AdminToolsService> logger,
         IConfiguration configuration,
-        IHttpClientFactory httpClientFactory)
+        IHttpClientFactory httpClientFactory,
+        IAiProviderPresetCatalog providerPresets)
     {
         _context = context;
         _logger = logger;
         _httpClientFactory = httpClientFactory;
+        _providerPresets = providerPresets;
         _skillsBasePath = configuration["Skills:BasePath"] ?? Path.Combine(AppContext.BaseDirectory, "skills");
         if (!Directory.Exists(_skillsBasePath)) Directory.CreateDirectory(_skillsBasePath);
     }
@@ -314,7 +317,7 @@ public class AdminToolsService : IAdminToolsService
                 DisplayName = p.DisplayName,
                 ProviderType = p.ProviderType,
                 BaseUrl = p.BaseUrl,
-                HasApiKey = !string.IsNullOrEmpty(p.ApiKey),
+                HasApiKey = !string.IsNullOrWhiteSpace(p.ApiKey),
                 AuthType = p.AuthType,
                 IsBuiltIn = p.IsBuiltIn,
                 IsActive = p.IsActive,
@@ -521,6 +524,18 @@ public class AdminToolsService : IAdminToolsService
         if (provider == null)
         {
             throw new InvalidOperationException("AI provider does not exist.");
+        }
+
+        // ApiKey is also the default auth type for keyless endpoints such as Ollama.
+        if (provider.IsBuiltIn &&
+            provider.AuthType.Equals("ApiKey", StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrWhiteSpace(provider.ApiKey) &&
+            _providerPresets.Presets.Any(p =>
+                p.BuiltinId.Equals(provider.Name, StringComparison.OrdinalIgnoreCase) &&
+                (p.RequiresApiKey ?? true)))
+        {
+            throw new InvalidOperationException(
+                "Configure the provider API key before discovering models.");
         }
 
         var endpoint = string.IsNullOrWhiteSpace(provider.ModelsEndpoint)
@@ -994,7 +1009,7 @@ public class AdminToolsService : IAdminToolsService
             DisplayName = provider.DisplayName,
             ProviderType = provider.ProviderType,
             BaseUrl = provider.BaseUrl,
-            HasApiKey = !string.IsNullOrEmpty(provider.ApiKey),
+            HasApiKey = !string.IsNullOrWhiteSpace(provider.ApiKey),
             AuthType = provider.AuthType,
             IsBuiltIn = provider.IsBuiltIn,
             IsActive = provider.IsActive,

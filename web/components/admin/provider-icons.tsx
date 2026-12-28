@@ -4,6 +4,7 @@
 
 import { Bot, Sparkles } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useState } from "react";
 
 const ICON_BASE = "https://unpkg.com/@lobehub/icons-static-png@1.83.0";
 
@@ -16,6 +17,13 @@ const iconUrlMap: Record<string, string> = {
   cheaperinference: "https://www.cheaperinference.com/icon.svg",
   hopscotch: "https://hopscotchlabs.ai/favicon.svg",
   "api-route": "https://www.api-route.com/images/logo-ginkgo.png",
+};
+
+const bundledIconUrlMap: Record<string, { light: string; dark: string }> = {
+  xindu: {
+    light: "/provider-icons/xindu-color.svg",
+    dark: "/provider-icons/xindu-mono.svg",
+  },
 };
 
 const providerIconSlugMap: Record<string, string> = {
@@ -105,6 +113,11 @@ function StaticIcon({
   size: number;
   className?: string;
 }) {
+  const [failedSrc, setFailedSrc] = useState<string>();
+  if (failedSrc === src) {
+    return <Bot size={size} className={className ?? "text-muted-foreground"} />;
+  }
+
   return (
     <span
       className={className}
@@ -112,6 +125,8 @@ function StaticIcon({
     >
       <img
         src={src}
+        onError={() => setFailedSrc(src)}
+        onLoad={() => setFailedSrc(undefined)}
         alt=""
         width={size}
         height={size}
@@ -210,6 +225,10 @@ export function ProviderIcon({
 }) {
   const variant = useIconVariant();
   const normalizedBuiltinId = builtinId?.trim().toLowerCase();
+  const bundledUrl = normalizedBuiltinId
+    ? bundledIconUrlMap[normalizedBuiltinId]?.[variant]
+    : undefined;
+  if (bundledUrl) return <StaticIcon src={bundledUrl} size={size} className={className} />;
   const customUrl = normalizedBuiltinId ? iconUrlMap[normalizedBuiltinId] : undefined;
   if (customUrl) return <StaticIcon src={customUrl} size={size} className={className} />;
 
@@ -228,6 +247,8 @@ export function getOpenCoworkProviderIconUrl(
 ): string | undefined {
   const normalizedBuiltinId = builtinId?.trim().toLowerCase();
   if (!normalizedBuiltinId) return undefined;
+  const bundledUrl = bundledIconUrlMap[normalizedBuiltinId]?.[variant];
+  if (bundledUrl) return bundledUrl;
   const customUrl = iconUrlMap[normalizedBuiltinId];
   if (customUrl) return customUrl;
   const slug = providerIconSlugMap[normalizedBuiltinId];

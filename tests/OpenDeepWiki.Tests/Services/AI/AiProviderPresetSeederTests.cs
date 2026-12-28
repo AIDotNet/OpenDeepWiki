@@ -17,8 +17,8 @@ public class AiProviderPresetSeederTests
     {
         var catalog = new AiProviderPresetCatalog();
 
-        Assert.Equal(31, catalog.Presets.Count);
-        Assert.Equal(621, catalog.Presets.Sum(p => p.DefaultModels.Count));
+        Assert.Equal(32, catalog.Presets.Count);
+        Assert.Equal(624, catalog.Presets.Sum(p => p.DefaultModels.Count));
         Assert.Contains(catalog.Presets, p => p.BuiltinId == "routin-ai" && p.DefaultEnabled == true);
         Assert.Contains(catalog.Presets, p => p.BuiltinId == "codex-oauth" && p.AuthMode == "oauth");
         Assert.Contains(catalog.Presets.Single(p => p.BuiltinId == "openai").DefaultModels,
@@ -48,6 +48,16 @@ public class AiProviderPresetSeederTests
                  p.DefaultBaseUrl == "https://api.hopscotchlabs.ai/v1" &&
                  p.DefaultModel == "z-ai/glm-5.3" &&
                  p.DefaultModels.Any(m => m.Id == "z-ai/glm-5.3"));
+        Assert.Contains(catalog.Presets,
+            p => p.BuiltinId == "xindu" &&
+                 p.DefaultBaseUrl == "https://xindu.xyz/v1" &&
+                 p.Homepage == "https://xindu.xyz" &&
+                 p.ApiKeyUrl == "https://xindu.xyz" &&
+                 p.DefaultEnabled == false &&
+                 p.DefaultModel == "gpt-6.3-astra" &&
+                 p.DefaultModels.Select(m => m.Id).SequenceEqual([
+                     "gpt-6.3-astra", "claude-opus-5-6", "gemini-4-argon"
+                 ]));
     }
 
     [Fact]
@@ -59,8 +69,29 @@ public class AiProviderPresetSeederTests
         await seeder.EnsureBuiltInProvidersAsync();
         await seeder.EnsureBuiltInProvidersAsync();
 
-        Assert.Equal(31, await context.AiProviderConfigs.CountAsync(p => !p.IsDeleted));
-        Assert.Equal(621, await context.AiModelConfigs.CountAsync(m => !m.IsDeleted));
+        Assert.Equal(32, await context.AiProviderConfigs.CountAsync(p => !p.IsDeleted));
+        Assert.Equal(624, await context.AiModelConfigs.CountAsync(m => !m.IsDeleted));
+
+        var xindu = await context.AiProviderConfigs.SingleAsync(p => p.Name == "xindu");
+        Assert.False(xindu.IsActive);
+        Assert.Equal("OpenAI", xindu.ProviderType);
+        Assert.Equal("https://xindu.xyz/v1", xindu.BaseUrl);
+        Assert.Equal("gpt-6.3-astra", xindu.DefaultModelId);
+        Assert.Equal("/provider-icons/xindu-color.svg", xindu.IconUrl);
+        Assert.Null(xindu.ApiKey);
+        var xinduModels = await context.AiModelConfigs
+            .Where(m => m.ProviderId == xindu.Id)
+            .ToDictionaryAsync(m => m.ModelId);
+        Assert.Equal("OpenAIResponses", xinduModels["gpt-6.3-astra"].ProviderType);
+        Assert.Equal("OpenAI", xinduModels["claude-opus-5-6"].ProviderType);
+        Assert.Equal("OpenAI", xinduModels["gemini-4-argon"].ProviderType);
+        Assert.All(xinduModels.Values, model =>
+        {
+            Assert.Null(model.ContextWindow);
+            Assert.Null(model.MaxOutputTokens);
+            Assert.Null(model.InputTokenPrice);
+            Assert.Null(model.OutputTokenPrice);
+        });
 
         var apiRoute = await context.AiProviderConfigs.SingleAsync(p => p.Name == "api-route");
         Assert.True(apiRoute.IsBuiltIn);

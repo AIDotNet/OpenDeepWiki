@@ -797,7 +797,7 @@ export default function AdminAiProvidersPage() {
   };
 
   const renderProviderList = (title: string, items: AiProviderConfig[], muted = false) => (
-    <div className="space-y-1">
+    <div className={cn("space-y-1", !items.length && filteredProviders.length > 0 && "max-lg:hidden")}>
       <div className="flex items-center justify-between px-3 pb-1 pt-3 text-[11px] font-medium text-[#7f7f86]">
         <span>{title}</span>
         <span>{items.length}</span>
@@ -853,7 +853,7 @@ export default function AdminAiProvidersPage() {
 
   return (
     <div
-      className="ai-provider-workbench relative -m-6 overflow-hidden bg-[#171717] text-[#f4f4f5]"
+      className="ai-provider-workbench relative -m-4 overflow-hidden bg-[#171717] text-[#f4f4f5] md:-m-6"
       style={{ height: "calc(100dvh - 3.5rem)", minHeight: 0 }}
     >
       <style>{`
@@ -1134,6 +1134,18 @@ export default function AdminAiProvidersPage() {
           100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); }
         }
 
+        @media (width < 64rem) {
+          .ai-provider-sidebar {
+            height: 15rem;
+            max-height: none;
+          }
+
+          .ai-provider-panel {
+            max-height: none;
+            flex: none;
+          }
+        }
+
         @media (prefers-reduced-motion: reduce) {
           .ai-provider-workbench::before,
           .ai-provider-grid,
@@ -1152,7 +1164,7 @@ export default function AdminAiProvidersPage() {
         }
       `}</style>
       <div
-        className="ai-provider-grid grid h-full min-h-0 overflow-hidden"
+        className="ai-provider-grid h-full min-h-0 overflow-y-auto lg:grid lg:overflow-hidden"
         style={{
           gridTemplateColumns: "clamp(220px, 18vw, 248px) minmax(0, 1fr)",
         }}
@@ -1209,7 +1221,7 @@ export default function AdminAiProvidersPage() {
         <main className="ai-provider-main min-h-0 min-w-0 overflow-hidden bg-[#171717]">
           {selectedProvider ? (
             <div className="flex h-full min-h-0 flex-col">
-              <div className="ai-provider-topbar flex h-[78px] shrink-0 items-center justify-between border-b border-[#303030] bg-[#171717]/95 px-5">
+              <div className="ai-provider-topbar flex min-h-[78px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#303030] bg-[#171717]/95 px-3 py-2 lg:px-5">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="ai-provider-detail-icon flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#353535] bg-[#242424]">
                     <ProviderIcon
@@ -1270,7 +1282,7 @@ export default function AdminAiProvidersPage() {
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-hidden px-5 py-5">
+              <div className="min-h-0 flex-1 overflow-hidden p-3 lg:p-5">
                 <div className="flex h-full min-h-0 flex-col gap-4">
                   <section
                     className="ai-provider-panel max-h-[38vh] shrink-0 overflow-y-auto rounded-2xl border border-[#303030] bg-[#191919] p-4 shadow-[0_18px_55px_rgba(0,0,0,0.18)]"
@@ -1407,7 +1419,14 @@ export default function AdminAiProvidersPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          disabled={discoveringProviderId === selectedProvider.id || !providerForm.supportsModelDiscovery}
+                          disabled={
+                            discoveringProviderId === selectedProvider.id ||
+                            !providerForm.supportsModelDiscovery ||
+                            (selectedProvider.isBuiltIn &&
+                              selectedMetadata.requiresApiKey &&
+                              selectedProvider.authType.toLowerCase() === "apikey" &&
+                              !selectedProvider.hasApiKey)
+                          }
                           onClick={() => handleDiscoverModels(selectedProvider)}
                           className="ai-provider-action h-8 rounded-full border-[#333] bg-[#202020] px-3 text-xs text-[#f4f4f5] hover:bg-[#2a2a2a] hover:text-white"
                         >
@@ -1451,7 +1470,7 @@ export default function AdminAiProvidersPage() {
                     </div>
 
                     <div
-                      className="min-h-0 flex-1 overflow-y-auto px-4 pb-2"
+                      className="min-h-0 flex-1 overflow-y-auto px-4 pb-2 max-lg:max-h-[65dvh]"
                       style={{ scrollbarColor: "#454545 #191919" }}
                     >
                       {filteredSelectedModels.length === 0 ? (
