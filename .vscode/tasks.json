@@ -7,7 +7,7 @@
             "type": "process",
             "args": [
                 "build",
-                "${workspaceFolder}/src/KoalaWiki/KoalaWiki.csproj",
+                "${workspaceFolder}/src/OpenDeepWiki/OpenDeepWiki.csproj",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary"
             ],
@@ -23,7 +23,7 @@
             "type": "process",
             "args": [
                 "publish",
-                "${workspaceFolder}/src/KoalaWiki/KoalaWiki.csproj",
+                "${workspaceFolder}/src/OpenDeepWiki/OpenDeepWiki.csproj",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary"
             ],
@@ -41,7 +41,7 @@
                 "watch",
                 "run",
                 "--project",
-                "${workspaceFolder}/src/KoalaWiki/KoalaWiki.csproj"
+                "${workspaceFolder}/src/OpenDeepWiki/OpenDeepWiki.csproj"
             ],
             "group": "build",
             "presentation": {

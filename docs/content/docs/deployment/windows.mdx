@@ -14,12 +14,12 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 | 工具 | 版本 | 用途 |
 |---|---|---|
-| [.NET SDK](https://dotnet.microsoft.com/download) | 10.0+ | 后端构建和发布 |
+| [.NET SDK](https://dotnet.microsoft.com/download) | 11.0+ | 后端构建和发布 |
 | [Node.js](https://nodejs.org/) | 18+ | 前端构建和运行 |
 | [Git](https://git-scm.com/) | 最新版 | 仓库克隆（后端运行时使用） |
 
 <Callout type="info">
-  后端目标是 `net10.0`。确保已安装 .NET 10 SDK，使用 `dotnet --version` 检查。
+  后端目标是 `net11.0`。确保已安装 .NET 11 SDK，使用 `dotnet --version` 检查。
 </Callout>
 
 ## 一键构建
@@ -257,5 +257,5 @@ URLS=http://localhost:9090
 
 ### 构建失败
 
-- 后端构建失败：确保已安装 .NET 10 SDK（`dotnet --list-sdks`）
+- 后端构建失败：确保已安装 .NET 11 SDK（`dotnet --list-sdks`）
 - 前端构建失败：确保 Node.js 版本 ≥ 18（`node --version`），尝试删除 `web/node_modules` 后重新 `npm install`

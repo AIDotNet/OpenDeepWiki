@@ -31,7 +31,9 @@ import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| Git 地址 | 是 | 形如 `https://github.com/owner/repo.git`；支持 `https://` 与 `git@` 格式，正则校验 |
+| Git 地址 | 是 | 形如 `https://github.com/owner/repo.git`；仅支持可直连的 Git 智能 HTTP(S) 地址，不含凭据、查询参数或片段 |
+
+后端默认只连接公网地址，不使用代理，也不跟随重定向。填写用户名或令牌时必须使用 HTTPS，证书须受后端信任。内网 Git 服务需要管理员在后端配置精确来源，例如 `RepositoryAnalyzer__AllowedPrivateGitOrigins__0=https://git.example.org:8443`（不带路径或末尾斜杠）。
 
 Git 地址有多个**自动化行为**，填完基本不用手填其余字段：
 

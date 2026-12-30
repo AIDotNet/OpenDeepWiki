@@ -810,5 +810,34 @@ public static class DbInitializer
             CREATE INDEX IF NOT EXISTS ""IX_RepositoryProcessingLogs_BranchId"" ON ""RepositoryProcessingLogs"" (""BranchId"")");
         await ctx.Database.ExecuteSqlRawAsync(@"
             CREATE INDEX IF NOT EXISTS ""IX_RepositoryProcessingLogs_GenerationTaskId"" ON ""RepositoryProcessingLogs"" (""GenerationTaskId"")");
+
+        // SHA-256 目录快照 ID 有 64 个字符；保留 TEXT 和已经足够宽的列。
+        await ctx.Database.ExecuteSqlRawAsync("""
+            DO $$
+            DECLARE
+                target record;
+            BEGIN
+                FOR target IN
+                    SELECT cols.table_schema, cols.table_name, cols.column_name
+                    FROM (VALUES
+                        ('RepositoryBranches', 'LastCommitId'),
+                        ('IncrementalUpdateTasks', 'PreviousCommitId'),
+                        ('IncrementalUpdateTasks', 'TargetCommitId'),
+                        ('BranchGenerationTasks', 'TargetCommitId')
+                    ) AS widths(table_name, column_name)
+                    JOIN pg_class AS rel ON rel.oid = to_regclass(format('%I', widths.table_name))
+                    JOIN pg_namespace AS ns ON ns.oid = rel.relnamespace
+                    JOIN information_schema.columns AS cols
+                        ON cols.table_schema = ns.nspname
+                        AND cols.table_name = widths.table_name
+                        AND cols.column_name = widths.column_name
+                    WHERE cols.data_type = 'character varying'
+                        AND cols.character_maximum_length < 64
+                LOOP
+                    EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I TYPE varchar(64)',
+                        target.table_schema, target.table_name, target.column_name);
+                END LOOP;
+            END $$;
+            """);
     }
 }

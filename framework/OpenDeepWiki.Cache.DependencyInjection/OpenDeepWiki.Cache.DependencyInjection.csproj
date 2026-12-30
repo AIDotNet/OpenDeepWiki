@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -9,10 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenDeepWiki.Cache.Abstractions\OpenDeepWiki.Cache.Abstractions.csproj" />
     <ProjectReference Include="..\OpenDeepWiki.Cache.Memory\OpenDeepWiki.Cache.Memory.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
 
 </Project>

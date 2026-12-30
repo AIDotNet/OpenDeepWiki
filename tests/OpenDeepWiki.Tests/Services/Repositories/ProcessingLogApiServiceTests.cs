@@ -3,7 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Entities;
+using OpenDeepWiki.Services.Auth;
 using OpenDeepWiki.Services.Repositories;
+using System.Security.Claims;
 using Xunit;
 
 namespace OpenDeepWiki.Tests.Services.Repositories;
@@ -132,13 +134,26 @@ public class ProcessingLogApiServiceTests
                 ]
             });
 
-        var service = new ProcessingLogApiService(context, processingLogs.Object);
+        var service = new ProcessingLogApiService(context, processingLogs.Object, new TestUserContext("user"));
 
         await service.GetProcessingLogsAsync("aidotnet", "opencowork", null, 10);
 
         processingLogs.Verify(
             logs => logs.GetLogsAsync(repositoryId, null, 10, It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    private sealed class TestUserContext(string? userId) : IUserContext
+    {
+        public string? UserId { get; } = userId;
+        public string? UserName => userId;
+        public string? Email => userId is null ? null : $"{userId}@example.com";
+        public bool IsAuthenticated => !string.IsNullOrWhiteSpace(userId);
+
+        public ClaimsPrincipal? User { get; } = string.IsNullOrWhiteSpace(userId)
+            ? new ClaimsPrincipal(new ClaimsIdentity())
+            : new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, userId!)], "Test"));
     }
 
     private static TestDbContext CreateContext()

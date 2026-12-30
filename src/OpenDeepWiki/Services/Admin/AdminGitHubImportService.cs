@@ -10,6 +10,7 @@ using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Entities;
 using OpenDeepWiki.Models.Admin;
 using OpenDeepWiki.Services.GitHub;
+using OpenDeepWiki.Services.Repositories;
 
 namespace OpenDeepWiki.Services.Admin;
 
@@ -223,7 +224,7 @@ public class AdminGitHubImportService : IAdminGitHubImportService
             throw new InvalidOperationException($"Department {request.DepartmentId} not found.");
 
         // Get existing repos by clone URL to avoid duplicates
-        var requestUrls = request.Repos.Select(r => r.CloneUrl).ToList();
+        var requestUrls = request.Repos.Select(r => GitUrlPolicy.ValidateGitHubCloneUrl(r.CloneUrl)).ToList();
         var existingRepos = await _context.Repositories
             .Where(r => requestUrls.Contains(r.GitUrl) && !r.IsDeleted)
             .ToDictionaryAsync(r => r.GitUrl, r => r, StringComparer.OrdinalIgnoreCase, cancellationToken);

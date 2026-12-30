@@ -34,6 +34,11 @@ namespace OpenDeepWiki.Agents
         public string? ProviderRequestOverridesJson { get; set; }
         public string? ModelRequestOverridesJson { get; set; }
         public string? PromptCacheKey { get; set; }
+
+        /// <summary>
+        /// AI HTTP 请求超时（秒）。长上下文生成可能超过 5 分钟，因此默认放宽到 15 分钟。
+        /// </summary>
+        public int NetworkTimeoutSeconds { get; set; } = 900;
     }
 
     /// <summary>
@@ -77,14 +82,14 @@ namespace OpenDeepWiki.Agents
         /// thought_signature from one turn to the next, which the OpenAI SDK would otherwise
         /// drop, making the second call of any tool conversation fail with 400.
         /// </summary>
-        private static HttpClient CreateHttpClient()
+        private static HttpClient CreateHttpClient(TimeSpan timeout)
         {
             var handler = new FinishReasonNormalizingHandler(
                 new LoggingHttpHandler(
                     new HttpClientHandler()));
             return new HttpClient(new ThoughtSignatureHandler(handler))
             {
-                Timeout = TimeSpan.FromSeconds(300)
+                Timeout = timeout
             };
         }
 
@@ -94,7 +99,8 @@ namespace OpenDeepWiki.Agents
             AiRequestOptions options)
         {
             var option = ResolveOptions(options);
-            var httpClient = CreateHttpClient();
+            var timeout = TimeSpan.FromSeconds(Math.Max(30, option.NetworkTimeoutSeconds));
+            var httpClient = CreateHttpClient(timeout);
 
             switch (option.RequestType)
             {
@@ -198,7 +204,8 @@ namespace OpenDeepWiki.Agents
                 ThinkingConfigJson = options?.ThinkingConfigJson,
                 ProviderRequestOverridesJson = options?.ProviderRequestOverridesJson,
                 ModelRequestOverridesJson = options?.ModelRequestOverridesJson,
-                PromptCacheKey = options?.PromptCacheKey
+                PromptCacheKey = options?.PromptCacheKey,
+                NetworkTimeoutSeconds = options?.NetworkTimeoutSeconds ?? 900
             };
 
             if (string.IsNullOrWhiteSpace(resolved.Endpoint))

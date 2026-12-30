@@ -3,6 +3,7 @@ using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Entities;
 using OpenDeepWiki.Models.Admin;
 using OpenDeepWiki.Models.GitHub;
+using OpenDeepWiki.Services.Repositories;
 
 namespace OpenDeepWiki.Services.GitHub;
 
@@ -138,7 +139,7 @@ public class UserGitHubImportService : IUserGitHubImportService
         }
 
         // Get existing repos by clone URL to avoid duplicates
-        var requestUrls = request.Repos.Select(r => r.CloneUrl).ToList();
+        var requestUrls = request.Repos.Select(r => GitUrlPolicy.ValidateGitHubCloneUrl(r.CloneUrl)).ToList();
         var existingRepos = await _context.Repositories
             .Where(r => requestUrls.Contains(r.GitUrl) && !r.IsDeleted)
             .ToDictionaryAsync(r => r.GitUrl, r => r, StringComparer.OrdinalIgnoreCase, cancellationToken);

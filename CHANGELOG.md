@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.0.9 - 2026-12-24
+
+### Security
+- Updated `es-toolkit`, a shared dependency of Mermaid and Recharts, from 1.52.0 to 1.54.0 to address a high-severity code injection vulnerability (CVE-2026-144776).
+
+## v2.0.8 - 2026-12-23
+
+### Security
+- Restricted remote Git imports to public destinations by default. Branch lookups, clones, and fetches connect only to validated addresses, without redirects or proxies.
+- Restored TLS certificate verification and required HTTPS for Git credentials. GitHub App imports now accept only HTTPS clone URLs on `github.com`.
+
+### Changed
+- Upgraded the backend, Docker images, and development tooling to .NET 11. Updated EF Core to 11.0.1, the PostgreSQL provider to 11.0.0, Microsoft.Agents.AI to 1.29.0, and ModelContextProtocol.AspNetCore to 2.5.0.
+
+### Upgrade notes
+- Use direct Git smart HTTP(S) URLs for new and existing repositories. Use the ZIP or local-directory import for local sources.
+- For a trusted private Git server, set `RepositoryAnalyzer__AllowedPrivateGitOrigins__0=https://git.example.org:8443` on the backend using the exact origin without a trailing slash. Make sure the backend trusts the server's certificate.
+
 ## v2.0.6 - 2026-08-31
 
 ### Added

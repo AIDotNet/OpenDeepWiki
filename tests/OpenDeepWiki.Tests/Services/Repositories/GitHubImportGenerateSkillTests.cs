@@ -15,6 +15,21 @@ namespace OpenDeepWiki.Tests.Services.Repositories;
 public class GitHubImportGenerateSkillTests
 {
     [Fact]
+    public async Task UserImportAsync_RejectsNonGitHubSourceBeforeImportingBatch()
+    {
+        await using var context = CreateContext();
+        var service = new UserGitHubImportService(
+            context, Mock.Of<IGitHubAppService>(), Mock.Of<ILogger<UserGitHubImportService>>());
+        var invalid = CreateImportRepo("owner/second");
+        invalid.CloneUrl = "https://other.example.org/owner/second.git";
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ImportAsync(new UserImportRequest
+        {
+            Repos = [CreateImportRepo("owner/first"), invalid]
+        }, "user-1"));
+        Assert.Empty(context.Repositories.Local);
+    }
+
+    [Fact]
     public async Task UserImportAsync_ShouldPersistGenerateSkill()
     {
         await using var context = CreateContext();

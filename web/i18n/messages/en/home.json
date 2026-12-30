@@ -100,7 +100,7 @@
     "gitUrl": "Git URL",
     "gitUrlPlaceholder": "https://github.com/owner/repo.git",
     "gitUrlRequired": "Git URL is required",
-    "gitUrlInvalid": "Please enter a valid Git URL",
+    "gitUrlInvalid": "Enter a direct HTTP(S) Git URL without credentials, query parameters or fragments. Signing in requires HTTPS.",
     "orgName": "Organization / Namespace",
     "orgNamePlaceholder": "Example: openai or team/backend",
     "orgNameRequired": "Organization / namespace is required",

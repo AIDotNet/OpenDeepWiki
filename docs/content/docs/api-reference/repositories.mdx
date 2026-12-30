@@ -27,7 +27,7 @@ POST /api/v1/repositories/submit
 
 | 字段 | 类型 | 必需 | 描述 |
 |---|---|---|---|
-| `gitUrl` | string | 是 | Git 仓库 URL（最多 500 字符） |
+| `gitUrl` | string | 是 | 可直连的 HTTP(S) Git 地址（最多 500 字符），不得包含凭据、查询参数或片段。默认仅允许公网地址；提供认证信息时必须使用 HTTPS |
 | `repoName` | string | 是 | 仓库名称（最多 100 字符） |
 | `orgName` | string | 是 | 组织/所有者名称（最多 100 字符） |
 | `branchName` | string | 是 | 要处理的分支（最多 200 字符） |

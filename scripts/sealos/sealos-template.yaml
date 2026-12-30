@@ -7,7 +7,7 @@ spec:
   url: 'https://opendeep.wiki'
   gitRepo: 'https://github.com/AIDotNet/OpenDeepWiki'
   author: 'AIDotNet'
-  description: 'OpenDeepWiki 是基于 .NET 9 和 Semantic Kernel 开发的开源项目，提供代码分析、文档生成、知识图谱等功能，帮助开发者更好地理解和使用代码库。'
+  description: 'OpenDeepWiki 是基于 .NET 11 和 Microsoft.Agents.AI 开发的开源项目，提供代码分析、文档生成、知识图谱等功能，帮助开发者更好地理解和使用代码库。'
   readme: 'https://raw.githubusercontent.com/AIDotNet/OpenDeepWiki/refs/heads/main/README.zh-CN.md'
   icon: 'https://opendeep.wiki/logo.png'
   templateType: inline

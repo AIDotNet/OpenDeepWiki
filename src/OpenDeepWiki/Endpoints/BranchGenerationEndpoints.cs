@@ -85,6 +85,7 @@ public static class BranchGenerationEndpoints
     private static async Task<IResult> GetTaskAsync(
         string taskId,
         [FromServices] IContext context,
+        [FromServices] IUserContext userContext,
         CancellationToken cancellationToken)
     {
         var task = await context.BranchGenerationTasks
@@ -92,6 +93,12 @@ public static class BranchGenerationEndpoints
             .Include(item => item.Repository)
             .Include(item => item.Branch)
             .FirstOrDefaultAsync(item => item.Id == taskId && !item.IsDeleted, cancellationToken);
+
+        if (task is not null && task.Repository is not null &&
+            !RepositoryAccessPolicy.CanRead(task.Repository, userContext))
+        {
+            return Results.NotFound(new BranchGenerationErrorResponse(false, "TASK_NOT_FOUND", "任务不存在"));
+        }
 
         return task is null
             ? Results.NotFound(new BranchGenerationErrorResponse(false, "TASK_NOT_FOUND", "任务不存在"))

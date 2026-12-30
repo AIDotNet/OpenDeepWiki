@@ -25,7 +25,7 @@ OpenDeepWiki 可以把 Git 仓库、ZIP 压缩包和本地目录转换成可检�
 
 | 层 | 当前实现 |
 | --- | --- |
-| 后端 | .NET 10 上的 ASP.NET Core、MiniApis、后台 Worker |
+| 后端 | .NET 11 上的 ASP.NET Core、MiniApis、后台 Worker |
 | AI 编排 | `Microsoft.Agents.AI`，配合 `src/OpenDeepWiki/prompts` 中的提示词资产与系统设置中的 provider/model 绑定 |
 | 前端 | Next.js 16、React 19、App Router |
 | 数据库 | SQLite 或 PostgreSQL |
@@ -80,6 +80,10 @@ services:
 - `CHAT_*`、`WIKI_CATALOG_*`、`WIKI_CONTENT_*` 可以共用同一个 provider。
 - 翻译配置是可选的；如果没有设置 `WIKI_TRANSLATION_*`，会回退到内容生成的 provider/model。
 - 默认使用 `Database__Type=sqlite` 和 `ConnectionStrings__Default=Data Source=/data/opendeepwiki.db`。
+
+**Git 导入：**请填写可直连的 Git 智能 HTTP(S) 地址。后端默认只连接公网地址，不跟随重定向，也不使用代理。使用凭据时必须使用 HTTPS，证书须受后端信任。本地来源请使用 ZIP 或服务器目录导入。
+
+如需访问可信的内网 Git 服务，在 Compose 后端服务的 `environment` 中添加 `RepositoryAnalyzer__AllowedPrivateGitOrigins__0=https://git.example.org:8443`。请精确填写协议、主机和非默认端口，不带路径或末尾斜杠；第二项使用 `__1`。该配置只额外允许 IPv4 私网和 IPv6 ULA 地址，不放行回环或链路本地地址。
 
 ### 3. 启动服务
 

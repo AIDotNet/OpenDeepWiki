@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using OpenDeepWiki.EFCore;
 using OpenDeepWiki.Entities;
+using OpenDeepWiki.Services.Auth;
 using OpenDeepWiki.Services.Repositories;
 
 namespace OpenDeepWiki.Endpoints;
@@ -57,9 +58,15 @@ public static class IncrementalUpdateEndpoints
         string branchId,
         [FromServices] IIncrementalUpdateService updateService,
         [FromServices] IContext context,
+        [FromServices] IUserContext userContext,
         [FromServices] ILogger<IncrementalUpdateEndpointsLogger> logger,
         CancellationToken cancellationToken)
     {
+        if (!userContext.IsAuthenticated || string.IsNullOrWhiteSpace(userContext.UserId))
+        {
+            return Results.Unauthorized();
+        }
+
         logger.LogInformation(
             "Manual incremental update requested. RepositoryId: {RepositoryId}, BranchId: {BranchId}",
             repositoryId, branchId);
@@ -70,7 +77,7 @@ public static class IncrementalUpdateEndpoints
             var repository = await context.Repositories
                 .FirstOrDefaultAsync(r => r.Id == repositoryId, cancellationToken);
 
-            if (repository == null)
+            if (repository == null || !RepositoryAccessPolicy.CanManage(repository, userContext))
             {
                 logger.LogWarning("Repository not found. RepositoryId: {RepositoryId}", repositoryId);
                 return Results.NotFound(new IncrementalUpdateErrorResponse
@@ -143,9 +150,15 @@ public static class IncrementalUpdateEndpoints
     private static async Task<IResult> GetTaskStatusAsync(
         string taskId,
         [FromServices] IContext context,
+        [FromServices] IUserContext userContext,
         [FromServices] ILogger<IncrementalUpdateEndpointsLogger> logger,
         CancellationToken cancellationToken)
     {
+        if (!userContext.IsAuthenticated || string.IsNullOrWhiteSpace(userContext.UserId))
+        {
+            return Results.Unauthorized();
+        }
+
         logger.LogDebug("Getting task status. TaskId: {TaskId}", taskId);
 
         try
@@ -164,6 +177,11 @@ public static class IncrementalUpdateEndpoints
                     Error = "任务不存在",
                     ErrorCode = "TASK_NOT_FOUND"
                 });
+            }
+
+            if (!RepositoryAccessPolicy.CanManage(task.Repository!, userContext))
+            {
+                return Results.Forbid();
             }
 
             return Results.Ok(new IncrementalUpdateTaskResponse
@@ -211,9 +229,15 @@ public static class IncrementalUpdateEndpoints
     private static async Task<IResult> RetryFailedTaskAsync(
         string taskId,
         [FromServices] IContext context,
+        [FromServices] IUserContext userContext,
         [FromServices] ILogger<IncrementalUpdateEndpointsLogger> logger,
         CancellationToken cancellationToken)
     {
+        if (!userContext.IsAuthenticated || string.IsNullOrWhiteSpace(userContext.UserId))
+        {
+            return Results.Unauthorized();
+        }
+
         logger.LogInformation("Retry requested for task. TaskId: {TaskId}", taskId);
 
         try
@@ -230,6 +254,11 @@ public static class IncrementalUpdateEndpoints
                     Error = "任务不存在",
                     ErrorCode = "TASK_NOT_FOUND"
                 });
+            }
+
+            if (task.Repository != null && !RepositoryAccessPolicy.CanManage(task.Repository, userContext))
+            {
+                return Results.Forbid();
             }
 
             // 只能重试失败的任务

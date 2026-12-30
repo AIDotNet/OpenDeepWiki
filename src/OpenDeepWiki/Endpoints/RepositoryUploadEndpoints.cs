@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using OpenDeepWiki.Models;
+using OpenDeepWiki.Services.Auth;
 using OpenDeepWiki.Services.Repositories;
 
 namespace OpenDeepWiki.Endpoints;
@@ -25,8 +26,14 @@ public static class RepositoryUploadEndpoints
 
     private static async Task<IResult> SubmitArchiveAsync(
         HttpRequest httpRequest,
-        [FromServices] RepositoryService repositoryService)
+        [FromServices] RepositoryService repositoryService,
+        [FromServices] IUserContext userContext)
     {
+        if (!userContext.IsAuthenticated || string.IsNullOrWhiteSpace(userContext.UserId))
+        {
+            return Results.Unauthorized();
+        }
+
         if (!httpRequest.HasFormContentType)
         {
             return Results.BadRequest(new { message = "请使用 multipart/form-data 格式上传" });

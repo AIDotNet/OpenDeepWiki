@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO.Compression;
+using System.Net;
 using System.Reflection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -15,6 +17,84 @@ namespace OpenDeepWiki.Tests.Services.Repositories;
 
 public class RepositoryAnalyzerSourceTests
 {
+    [Fact]
+    public void GitHttpTransport_ReadsRefsClonesAndFetchesWithoutNetwork()
+    {
+        var source = CreateTempDirectory();
+        var target = CreateTempDirectory();
+        var (_, commit) = CreateGitRepositoryWithBranches(source, "release/stable", "feature/docs-refresh");
+        using var session = new GitHttpTransport.Session(new Uri("https://git.example.org/demo/repo.git"),
+            new UploadPackHandler(source), null, CancellationToken.None);
+
+        var refs = GitRepository.ListRemoteReferences(session.Url);
+        Assert.Contains(refs, r => r.CanonicalName == "refs/heads/feature/docs-refresh" && r.TargetIdentifier == commit);
+        GitRepository.Clone(session.Url, target, new GitCloneOptions { BranchName = "feature/docs-refresh" });
+        using var repo = new GitRepository(target);
+        Assert.Equal(commit, repo.Head.Tip.Sha);
+        repo.Network.Remotes.Update("origin", update => update.Url = "https://git.example.org/demo/repo.git");
+
+        using var upstream = new GitRepository(source);
+        var author = new GitSignature("OpenDeepWiki Tests", "tests@opendeepwiki.local", DateTimeOffset.UtcNow);
+        File.WriteAllText(Path.Combine(source, "branch.txt"), "updated");
+        GitCommands.Stage(upstream, "branch.txt");
+        var update = upstream.Commit("Update branch", author, author, new GitCommitOptions());
+        session.Fetch(repo, repo.Network.Remotes["origin"].FetchRefSpecs.Select(x => x.Specification));
+        Assert.Equal("origin", Assert.Single(repo.Network.Remotes).Name);
+        Assert.Equal(update.Sha, repo.Branches["origin/feature/docs-refresh"].Tip.Sha);
+    }
+
+    [Fact]
+    public void GitHttpTransport_RejectsRedirectResponses()
+    {
+        using var session = new GitHttpTransport.Session(new Uri("https://git.example.org/demo/repo.git"),
+            new RedirectHandler(), null, CancellationToken.None);
+        Assert.ThrowsAny<LibGit2Sharp.LibGit2SharpException>(() => GitRepository.ListRemoteReferences(session.Url));
+    }
+
+    private sealed class RedirectHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Redirect)
+            {
+                Headers = { Location = new Uri("https://other.example.org/") }
+            });
+    }
+
+    // 使用本地 Git 生成真实的 smart HTTP 响应，不启动监听端口或访问外网。
+    private sealed class UploadPackHandler(string source) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var list = request.Method == HttpMethod.Get;
+            var path = list ? "info/refs?service=git-upload-pack" : "git-upload-pack";
+            Assert.Equal($"https://git.example.org/demo/repo.git/{path}", request.RequestUri!.AbsoluteUri);
+            var start = new ProcessStartInfo("git")
+            {
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                ArgumentList = { "upload-pack", "--stateless-rpc" }
+            };
+            using var output = new MemoryStream();
+            if (list)
+            {
+                start.ArgumentList.Add("--advertise-refs");
+                output.Write("001e# service=git-upload-pack\n0000"u8);
+            }
+            start.ArgumentList.Add(source);
+            using var git = Process.Start(start)!;
+            if (!list)
+            {
+                await request.Content!.CopyToAsync(git.StandardInput.BaseStream, token).ConfigureAwait(false);
+            }
+            git.StandardInput.Close();
+            await git.StandardOutput.BaseStream.CopyToAsync(output, token).ConfigureAwait(false);
+            await git.WaitForExitAsync(token).ConfigureAwait(false);
+            Assert.Equal(0, git.ExitCode);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(output.ToArray()) };
+        }
+    }
+
     [Fact]
     public async Task PrepareWorkspaceAsync_ShouldExtractArchiveSourcesIntoIsolatedWorkspace()
     {
@@ -151,14 +231,18 @@ public class RepositoryAnalyzerSourceTests
             sourceRoot,
             "smart-hw/os_services_develop",
             "smart-hw/rv1106_develop");
-        var analyzer = CreateAnalyzer(repositoriesRoot);
+        var analyzer = CreateAnalyzer(repositoriesRoot, new RepositoryAnalyzerOptions
+        {
+            RepositoriesDirectory = repositoriesRoot,
+            AllowedLocalPathRoots = [Path.GetDirectoryName(sourceRoot)!]
+        });
         var repository = new Repository
         {
             Id = Guid.NewGuid().ToString(),
             OwnerUserId = Guid.NewGuid().ToString(),
             OrgName = "YD_HW/services",
             RepoName = "youdao-input-event-monitor",
-            GitUrl = sourceRoot
+            GitUrl = RepositorySource.EncodeLocalDirectoryPath(sourceRoot)
         };
 
         var aWorkspace = await analyzer.PrepareWorkspaceAsync(repository, "smart-hw/os_services_develop");
@@ -542,13 +626,8 @@ public class RepositoryAnalyzerSourceTests
 
     private static RepositoryAnalyzer CreateAnalyzer(string repositoriesRoot, RepositoryAnalyzerOptions? options = null)
     {
-        return new RepositoryAnalyzer(
-            Options.Create(options ?? new RepositoryAnalyzerOptions
-            {
-                RepositoriesDirectory = repositoriesRoot,
-                AllowedLocalPathRoots = []
-            }),
-            NullLogger<RepositoryAnalyzer>.Instance);
+        var settings = Options.Create(options ?? new RepositoryAnalyzerOptions { RepositoriesDirectory = repositoriesRoot });
+        return new RepositoryAnalyzer(settings, NullLogger<RepositoryAnalyzer>.Instance, new GitUrlPolicy(settings));
     }
 
     private static IReadOnlyList<string> InvokeBuildGitCliSafeDirectories(params string[] paths)
@@ -623,7 +702,14 @@ public class RepositoryAnalyzerSourceTests
 
     private static string CreateTempDirectory()
     {
-        var path = Path.Combine(Path.GetTempPath(), "OpenDeepWiki.Tests", Guid.NewGuid().ToString("N"));
+        var root = Path.GetTempPath();
+        // macOS 的 TMPDIR 通常经过 /var 符号链接，libgit2 返回的工作区路径则为实际路径。
+        if (OperatingSystem.IsMacOS() && root.StartsWith("/var/", StringComparison.Ordinal) &&
+            Directory.ResolveLinkTarget("/var", true) is { } target)
+        {
+            root = Path.Combine(target.FullName, root["/var/".Length..]);
+        }
+        var path = Path.Combine(root, "OpenDeepWiki.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
         return path;
     }

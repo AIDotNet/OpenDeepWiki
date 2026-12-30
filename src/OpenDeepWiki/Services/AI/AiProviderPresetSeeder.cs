@@ -9,7 +9,7 @@ namespace OpenDeepWiki.Services.AI;
 
 public interface IAiProviderPresetSeeder
 {
-    Task EnsureBuiltInProvidersAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AiProviderConfig>> EnsureBuiltInProvidersAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed class AiProviderPresetSeeder : IAiProviderPresetSeeder
@@ -25,8 +25,9 @@ public sealed class AiProviderPresetSeeder : IAiProviderPresetSeeder
             ["orcarouter"] = "https://www.orcarouter.ai/favicon.ico",
             ["requesty"] = "https://www.requesty.ai/favicon.ico",
             ["cheaperinference"] = "https://www.cheaperinference.com/icon.svg",
-            ["api-route"] = "https://www.api-route.com/images/logo-ginkgo.png",
-            ["nodecode"] = "https://nodecode.ai/icon.svg"
+            ["hopscotch"] = "https://hopscotchlabs.ai/favicon.svg",
+            ["nodecode"] = "https://nodecode.ai/icon.svg",
+            ["api-route"] = "https://www.api-route.com/images/logo-ginkgo.png"
         };
 
     private static readonly IReadOnlyDictionary<string, string> OpenCoworkProviderIconSlugs =
@@ -98,12 +99,12 @@ public sealed class AiProviderPresetSeeder : IAiProviderPresetSeeder
         _logger = logger;
     }
 
-    public async Task EnsureBuiltInProvidersAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<AiProviderConfig>> EnsureBuiltInProvidersAsync(CancellationToken cancellationToken = default)
     {
         var presets = _catalog.Presets;
         if (presets.Count == 0)
         {
-            return;
+            return [];
         }
 
         var presetNames = presets.Select(p => p.BuiltinId).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -111,6 +112,7 @@ public sealed class AiProviderPresetSeeder : IAiProviderPresetSeeder
             .Where(p => presetNames.Contains(p.Name))
             .ToListAsync(cancellationToken);
         var providersByName = providers.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        var createdProviders = new List<AiProviderConfig>();
 
         for (var index = 0; index < presets.Count; index++)
         {
@@ -124,6 +126,7 @@ public sealed class AiProviderPresetSeeder : IAiProviderPresetSeeder
             {
                 provider = CreateProvider(preset, index);
                 _context.AiProviderConfigs.Add(provider);
+                createdProviders.Add(provider);
                 providersByName[preset.BuiltinId] = provider;
             }
             else
@@ -139,6 +142,7 @@ public sealed class AiProviderPresetSeeder : IAiProviderPresetSeeder
             "Ensured {ProviderCount} OpenCowork built-in AI providers and {ModelCount} models",
             presets.Count,
             presets.Sum(p => p.DefaultModels.Count));
+        return createdProviders;
     }
 
     private static AiProviderConfig CreateProvider(AiProviderPreset preset, int index)

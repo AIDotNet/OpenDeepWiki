@@ -10,6 +10,8 @@ using OpenDeepWiki.Entities;
 using OpenDeepWiki.Services.Graphify;
 using OpenDeepWiki.Services.Repositories;
 using System.IO.Compression;
+using OpenDeepWiki.Services.Auth;
+using System.Security.Claims;
 using Xunit;
 
 namespace OpenDeepWiki.Tests.Services.Repositories;
@@ -294,7 +296,8 @@ public class RepositoryDocsServiceGraphifyTests
             // GetTreeAsync 会读取缓存版本号与缓存条目，使用真实内存实现
             cache ?? new MemoryCacheAdapter(new MemoryCache(new MemoryCacheOptions())),
             graphifyArtifactService ?? new Mock<IGraphifyArtifactService>(MockBehavior.Strict).Object,
-            new RepositorySkillMarkdownBuilder());
+            new RepositorySkillMarkdownBuilder(),
+            new TestUserContext("user"));
     }
 
     private static TestDbContext CreateContext()
@@ -326,7 +329,7 @@ public class RepositoryDocsServiceGraphifyTests
             OrgName = Owner,
             RepoName = Repo,
             GitUrl = $"https://github.com/{Owner}/{Repo}.git",
-            OwnerUserId = Guid.NewGuid().ToString(),
+            OwnerUserId = "user",
             Status = RepositoryStatus.Completed,
             GenerateSkill = generateSkill
         });
@@ -379,13 +382,26 @@ public class RepositoryDocsServiceGraphifyTests
             OrgName = owner,
             RepoName = repo,
             GitUrl = $"https://github.com/{owner}/{repo}.git",
-            OwnerUserId = Guid.NewGuid().ToString(),
+            OwnerUserId = "user",
             Status = status
         });
         context.SaveChanges();
     }
 
     private sealed record SeededRepository(string RepositoryId, string BranchId);
+
+    private sealed class TestUserContext(string? userId) : IUserContext
+    {
+        public string? UserId { get; } = userId;
+        public string? UserName => userId;
+        public string? Email => userId is null ? null : $"{userId}@example.com";
+        public bool IsAuthenticated => !string.IsNullOrWhiteSpace(userId);
+
+        public ClaimsPrincipal? User { get; } = string.IsNullOrWhiteSpace(userId)
+            ? new ClaimsPrincipal(new ClaimsIdentity())
+            : new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, userId!)], "Test"));
+    }
 
     private sealed class TestCache : ICache
     {

@@ -2,7 +2,7 @@
 
 Guidance for coding agents in this repository. Scope: the whole repo. `CLAUDE.md` is a shorter current overview; `README.md` covers Docker deployment and environment variables.
 
-OpenDeepWiki converts Git repositories, ZIP archives, and local directories into AI-generated documentation sites, served by a Next.js public site with chat and MCP endpoints. Backend: ASP.NET Core on .NET 10. Frontend: Next.js 16 App Router (`web/`). Separate docs site: `docs/` (Fumadocs).
+OpenDeepWiki converts Git repositories, ZIP archives, and local directories into AI-generated documentation sites, served by a Next.js public site with chat and MCP endpoints. Backend: ASP.NET Core on .NET 11. Frontend: Next.js 16 App Router (`web/`). Separate docs site: `docs/` (Fumadocs).
 
 ## Where changes belong
 
@@ -59,6 +59,7 @@ Commands above are copied from `Makefile`, `web/package.json`, `docs/package.jso
 
 - Backend comments are mostly Chinese and often encode invariants ("Keep in sync…", "Requirements: x.y") or incident notes (e.g., the rate-limiter and Dockerfile comments). When your change makes such a comment stale, update it in the same edit; do not delete the rationale.
 - The global rate limiter in `Program.cs` is registered but `app.UseRateLimiter()` is deliberately commented out (commit history: normal requests triggered 429s). Leave it off unless the task is specifically about rate limiting.
+- Remote Git imports must pass `GitUrlPolicy` at submission and use `GitHttpTransport` for branch lookup, clone, and fetch so connections use the validated addresses. Keep ZIP and allowed local-directory imports on their dedicated paths.
 - `API_PROXY_URL` is read at **runtime**, with `.env`/`.env.local` re-read on a short cache (`web/app/api/[...path]/route.ts`; rationale in `web/next.config.ts`). Do not bake it at build time — the Docker image must stay environment-agnostic.
 - `Directory.Build.props` suppresses NU1604/NU1903 and `.editorconfig` disables OPENAI001; pre-release packages are allowed. Do not remove these suppressions in unrelated changes.
 - A `dotnet-tools.json` pinning dotnet-ef sits at `src/OpenDeepWiki/dotnet-tools.json`, not the standard `.config/` location, so `dotnet tool restore` from the repo root will not discover it; treat local `dotnet ef` availability as unverified and use the `DbInitializer` path above for schema work.
