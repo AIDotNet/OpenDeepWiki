@@ -26,6 +26,7 @@ public sealed class AiProviderPresetSeeder : IAiProviderPresetSeeder
             ["requesty"] = "https://www.requesty.ai/favicon.ico",
             ["cheaperinference"] = "https://www.cheaperinference.com/icon.svg",
             ["hopscotch"] = "https://hopscotchlabs.ai/favicon.svg",
+            ["aiapi-network"] = "https://aiapi.network/icon.svg",
             ["api-route"] = "https://www.api-route.com/images/logo-ginkgo.png"
         };
 
