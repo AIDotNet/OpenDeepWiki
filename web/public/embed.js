@@ -15,6 +15,19 @@
 (function() {
   'use strict';
 
+  // 供测试环境导入纯格式化与转义函数，浏览器环境无 module，不影响运行时行为
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      escapeHtml: escapeHtml,
+      sanitizeUrl: sanitizeUrl,
+      sanitizeIconUrl: sanitizeIconUrl,
+      formatMarkdown: formatMarkdown
+    };
+    if (typeof document === 'undefined' || !document.currentScript) {
+      return;
+    }
+  }
+
   // 获取当前脚本元素
   var script = document.currentScript;
   if (!script) {
@@ -409,13 +422,7 @@
   // 渲染悬浮球
   function renderFloatingBall(container) {
     var ballStyle = styles.floatingBall;
-
-    var iconContent;
-    if (config.iconUrl) {
-      iconContent = '<img src="' + config.iconUrl + '" alt="Chat" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover;">';
-    } else {
-      iconContent = '<span style="color: white;">' + icons.chat + '</span>';
-    }
+    var iconContent = getFloatingBallIconHtml(false);
 
     var ball = createElement('button', {
       id: 'odw-floating-ball',
@@ -523,7 +530,7 @@
     
     var header = createElement('div', { style: headerStyle }, [
       createElement('div', { style: 'display: flex; align-items: center; gap: 12px;' }, [
-        createElement('span', { style: 'font-weight: 600; font-size: 16px;' }, state.appConfig ? state.appConfig.appName || '对话助手' : '对话助手'),
+        createElement('span', { style: 'font-weight: 600; font-size: 16px;' }, escapeHtml(state.appConfig ? state.appConfig.appName || '对话助手' : '对话助手')),
         renderModelSelector()
       ]),
       createElement('button', {
@@ -606,7 +613,7 @@
     });
 
     state.appConfig.availableModels.forEach(function(model) {
-      var option = createElement('option', { value: model }, model);
+      var option = createElement('option', { value: model }, escapeHtml(model));
       if (model === state.selectedModel) {
         option.selected = true;
       }
@@ -650,11 +657,7 @@
     }
 
     if (ball) {
-      ball.innerHTML = state.isOpen
-        ? '<span style="color: white;">' + icons.close + '</span>'
-        : (config.iconUrl
-            ? '<img src="' + config.iconUrl + '" alt="Chat" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover;">'
-            : '<span style="color: white;">' + icons.chat + '</span>');
+      ball.innerHTML = getFloatingBallIconHtml(state.isOpen);
       ball.setAttribute('aria-label', state.isOpen ? '关闭对话助手' : '打开对话助手');
     }
   }
@@ -821,40 +824,161 @@
     );
   }
 
-  // HTML转义
+  // HTML转义（显式转义 5 个 HTML 敏感字符，避免引号导致属性注入）
   function escapeHtml(text) {
-    var div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    if (text === null || text === undefined) return '';
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // 检查是否包含 ASCII 控制字符（0x00-0x1F、0x7F）
+  function hasControlChars(text) {
+    for (var i = 0; i < text.length; i++) {
+      var code = text.charCodeAt(i);
+      if (code <= 0x1F || code === 0x7F) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 校验并规范化外部链接（仅允许 http: / https:）
+  function sanitizeUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return null;
+
+    // 拒绝 ASCII 控制字符，防止通过制表符/换行符绕过协议校验
+    if (hasControlChars(rawUrl)) {
+      return null;
+    }
+
+    var trimmed = rawUrl.trim();
+    if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
+      return null;
+    }
+
+    try {
+      var parsed = new URL(trimmed);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return null;
+      }
+      return parsed.href;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // 校验悬浮球图标 URL（允许 http/https 以及站内相对路径，拒绝 // 与危险协议）
+  function sanitizeIconUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return null;
+    if (hasControlChars(rawUrl)) {
+      return null;
+    }
+
+    var trimmed = rawUrl.trim();
+    if (!trimmed) return null;
+
+    var safeAbsolute = sanitizeUrl(trimmed);
+    if (safeAbsolute) {
+      return safeAbsolute;
+    }
+
+    if (/^(\/(?!\/)|\.{1,2}\/)/.test(trimmed)) {
+      return trimmed;
+    }
+
+    return null;
+  }
+
+  // 构建悬浮球图标 HTML
+  function getFloatingBallIconHtml(isOpen) {
+    if (isOpen) {
+      return '<span style="color: white;">' + icons.close + '</span>';
+    }
+    var safeIconUrl = sanitizeIconUrl(config.iconUrl);
+    if (safeIconUrl) {
+      return '<img src="' + escapeHtml(safeIconUrl) + '" alt="Chat" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover;">';
+    }
+    return '<span style="color: white;">' + icons.chat + '</span>';
+  }
+
+  // 行内 Markdown 格式化（先转义 HTML 再处理粗体与斜体）
+  function formatInlineMarkdown(text) {
+    var html = escapeHtml(text);
+    // 粗体
+    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    // 斜体
+    html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    return html;
   }
 
   // 简单的Markdown格式化
   function formatMarkdown(text) {
-    if (!text) return '';
-    
-    // 转义HTML
-    text = escapeHtml(text);
-    
+    if (text === null || text === undefined || text === '') return '';
+    text = String(text);
+
+    // 生成原文中不存在的占位符前缀，避免代码块/行内代码/链接互相干扰或注入属性
+    var tokenPrefix = 'ODWPH';
+    while (text.indexOf(tokenPrefix) !== -1) {
+      tokenPrefix += 'X';
+    }
+
+    var placeholders = [];
+    function addPlaceholder(html) {
+      var token = tokenPrefix + placeholders.length + 'END';
+      placeholders.push({ token: token, html: html });
+      return token;
+    }
+
     // 代码块
-    text = text.replace(/```(\w*)\n([\s\S]*?)```/g, function(match, lang, code) {
-      return '<pre style="background: #1e293b; color: #e2e8f0; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; margin: 8px 0;"><code>' + code + '</code></pre>';
+    text = text.replace(/```(\w*)\r?\n([\s\S]*?)```/g, function(match, lang, code) {
+      return addPlaceholder(
+        '<pre style="background: #1e293b; color: #e2e8f0; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; margin: 8px 0;"><code>' +
+          escapeHtml(code) +
+        '</code></pre>'
+      );
     });
-    
+
     // 行内代码
-    text = text.replace(/`([^`]+)`/g, '<code style="background: #e5e7eb; padding: 2px 6px; border-radius: 4px; font-size: 13px;">$1</code>');
-    
-    // 粗体
-    text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    
-    // 斜体
-    text = text.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-    
-    // 链接
-    text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" style="color: #667eea; text-decoration: underline;">$1</a>');
-    
-    // 换行
-    text = text.replace(/\n/g, '<br>');
-    
+    text = text.replace(/`([^`]+)`/g, function(match, code) {
+      return addPlaceholder(
+        '<code style="background: #e5e7eb; padding: 2px 6px; border-radius: 4px; font-size: 13px;">' +
+          escapeHtml(code) +
+        '</code>'
+      );
+    });
+
+    // 链接（严格校验 http:/https: 协议并对 href 做 HTML 属性转义）
+    text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function(match, label, rawUrl) {
+      var safeLabel = formatInlineMarkdown(label);
+      if (rawUrl.indexOf(tokenPrefix) !== -1) {
+        return addPlaceholder(safeLabel);
+      }
+
+      var safeUrl = sanitizeUrl(rawUrl);
+      if (!safeUrl) {
+        return addPlaceholder(safeLabel);
+      }
+
+      return addPlaceholder(
+        '<a href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer" style="color: #667eea; text-decoration: underline;">' +
+          safeLabel +
+        '</a>'
+      );
+    });
+
+    // 其余普通文本转义并处理粗体、斜体和换行
+    text = formatInlineMarkdown(text);
+    text = text.replace(/\r?\n/g, '<br>');
+
+    // 按逆序还原占位符，支持链接标签内嵌套行内代码
+    for (var i = placeholders.length - 1; i >= 0; i--) {
+      text = text.split(placeholders[i].token).join(placeholders[i].html);
+    }
+
     return text;
   }
 
