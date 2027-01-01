@@ -17,8 +17,8 @@ public class AiProviderPresetSeederTests
     {
         var catalog = new AiProviderPresetCatalog();
 
-        Assert.Equal(31, catalog.Presets.Count);
-        Assert.Equal(621, catalog.Presets.Sum(p => p.DefaultModels.Count));
+        Assert.Equal(32, catalog.Presets.Count);
+        Assert.Equal(623, catalog.Presets.Sum(p => p.DefaultModels.Count));
         Assert.Contains(catalog.Presets, p => p.BuiltinId == "routin-ai" && p.DefaultEnabled == true);
         Assert.Contains(catalog.Presets, p => p.BuiltinId == "codex-oauth" && p.AuthMode == "oauth");
         Assert.Contains(catalog.Presets.Single(p => p.BuiltinId == "openai").DefaultModels,
@@ -59,8 +59,19 @@ public class AiProviderPresetSeederTests
         await seeder.EnsureBuiltInProvidersAsync();
         await seeder.EnsureBuiltInProvidersAsync();
 
-        Assert.Equal(31, await context.AiProviderConfigs.CountAsync(p => !p.IsDeleted));
-        Assert.Equal(621, await context.AiModelConfigs.CountAsync(m => !m.IsDeleted));
+        Assert.Equal(32, await context.AiProviderConfigs.CountAsync(p => !p.IsDeleted));
+        Assert.Equal(623, await context.AiModelConfigs.CountAsync(m => !m.IsDeleted));
+
+        var infron = await context.AiProviderConfigs.SingleAsync(p => p.Name == "infron");
+        Assert.True(infron.IsBuiltIn);
+        Assert.False(infron.IsActive);
+        Assert.Equal("OpenAI", infron.ProviderType);
+        Assert.Equal("https://llm.onerouter.pro/v1", infron.BaseUrl);
+        Assert.Equal("openai/gpt-4o-mini", infron.DefaultModelId);
+        var infronModels = await context.AiModelConfigs.Where(m => m.ProviderId == infron.Id).ToListAsync();
+        Assert.Equal(2, infronModels.Count);
+        Assert.Contains(infronModels, m => m.ModelId == "google/gemma-4-31b-it" && !m.IsDefault);
+        Assert.Contains(infronModels, m => m.ModelId == "openai/gpt-4o-mini" && m.IsDefault);
 
         var apiRoute = await context.AiProviderConfigs.SingleAsync(p => p.Name == "api-route");
         Assert.True(apiRoute.IsBuiltIn);
