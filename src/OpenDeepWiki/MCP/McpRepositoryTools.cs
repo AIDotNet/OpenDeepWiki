@@ -95,8 +95,8 @@ public class McpRepositoryTools
             .Join(context.DocFiles.Where(d => !d.IsDeleted),
                   c => c.DocFileId, d => d.Id,
                   (c, d) => new { Catalog = c, DocFile = d })
-            .Where(x => EF.Functions.Like(x.DocFile.Content, pattern)
-                     || EF.Functions.Like(x.Catalog.Title, pattern))
+            .Where(x => EF.Functions.Like(x.DocFile.Content, pattern, "\\")
+                     || EF.Functions.Like(x.Catalog.Title, pattern, "\\"))
             .Select(x => new
             {
                 x.Catalog.Title,

@@ -1,6 +1,11 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Server;
+using Moq;
 using OpenDeepWiki.Entities;
 using OpenDeepWiki.MCP;
+using OpenDeepWiki.Services.Repositories;
 using OpenDeepWiki.Tests.Chat.Sessions;
 using Xunit;
 
@@ -248,6 +253,32 @@ public class McpGlobalToolsTests
 
         Assert.True(root.GetProperty("error").GetBoolean());
         Assert.Contains("not found", root.GetProperty("message").GetString());
+    }
+
+    [Theory]
+    [InlineData("calculate_vat_total", 1)]
+    [InlineData("25%", 1)]
+    [InlineData(@"src\ledger", 1)]
+    [InlineData("calculate%total", 0)]
+    [InlineData("25_", 0)]
+    public async Task SearchDoc_ShouldMatchLiteralCharactersInSqlite(string query, int expectedCount)
+    {
+        var options = new DbContextOptionsBuilder<TestDbContext>().UseSqlite("Data Source=:memory:").Options;
+        await using var context = new TestDbContext(options);
+        await context.Database.OpenConnectionAsync();
+        await context.Database.EnsureCreatedAsync();
+        context.Users.Add(new User { Id = "user-1", Name = "Test User", Email = "test@example.com" });
+        await SeedRepositoryAsync(context, "ledger", "org", "repo", "Ledger", "en",
+            "VAT at 25%", "vat", @"Calculate_VAT_Total in src\ledger");
+
+        var serverOptions = new McpServerOptions();
+        McpRepositoryScopeAccessor.SetScope(serverOptions, "org", "repo");
+        var server = Mock.Of<McpServer>(instance => instance.ServerOptions == serverOptions);
+        var repoOptions = Options.Create(new RepositoryAnalyzerOptions { RepositoriesDirectory = Path.GetTempPath() });
+
+        var json = await McpRepositoryTools.SearchDoc(context, null!, null!, server, repoOptions, query);
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal(expectedCount, document.RootElement.GetProperty("matchCount").GetInt32());
     }
 
     private static async Task SeedRepositoryAsync(
